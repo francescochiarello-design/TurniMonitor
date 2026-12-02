@@ -63,6 +63,14 @@ a{color:var(--accent)}
 .section-title:first-child{margin-top:0}
 .badge{font-size:10px;font-weight:700;padding:1px 6px;border-radius:10px;background:var(--surface2)}
 .badge.colore{color:var(--accent)}
+.riposi-box{background:rgba(255,140,0,.14);border:2px solid #ff8c00;border-radius:12px;padding:12px 14px;margin:10px 0}
+.riposi-title{font-size:18px;font-weight:800;color:#ffb347;margin-bottom:8px}
+.riposi-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 0;border-top:1px solid rgba(255,140,0,.3);font-size:15px}
+.riposi-date{font-family:monospace;font-weight:700;min-width:92px}
+.rip-chip{padding:3px 8px;border-radius:8px;font-weight:800;font-size:14px}
+.rip-chip.turno{background:rgba(70,130,255,.2);color:#8fb4ff}
+.rip-chip.riposo{background:rgba(255,140,0,.25);color:#ffb347}
+.rip-arrow{font-size:14px}
 .badge.coord{color:var(--warn)}
 .badge.ambig{color:var(--ambig)}
 /* COORD ITEM */
@@ -2391,7 +2399,9 @@ function parseXlsxByDate(buffer, empName){
         const hexVal = bg.type==='rgb' ? bg.hex : (bg.type==='unresolved' ? 'UNRESOLVED' : 'NONE');
         const addr = XLSX.utils.encode_cell({r, c:cc});
 
-        const rec = {key, dow:expectedDow, coord:addr, color:hexVal};
+        // V34: anche il testo della cella (R, V, pp…), per segnalare i cambi
+        // con lo stesso colore (es. R aggiunta/tolta su una cella bianca).
+        const rec = {key, dow:expectedDow, coord:addr, color:hexVal, text:getCellVal(ws, r, cc).toUpperCase()};
         (bucket[key] = bucket[key] || []).push(rec);
         diag.cellsCaptured++;
       }
@@ -2428,6 +2438,10 @@ function parseXlsxByDate(buffer, empName){
 // 2) COORD    : chiave presente e non ambigua in entrambi, stesso colore,
 //               coordinata diversa (utile per capire come si è riorganizzato
 //               il foglio senza che sia cambiato nulla di sostanziale)
+// 1b) TESTO  (V34): stesso colore, testo della cella diverso (es. R aggiunta
+//               o tolta). Solo se ENTRAMBI gli snapshot hanno il testo: gli
+//               import fatti prima della V34 non lo hanno, quindi nessun
+//               confronto (mai un falso cambio).
 // 3) AMBIGUA  : la chiave è duplicata (ambiguous) nel file precedente e/o in
 //               quello attuale — non si può stabilire con certezza se il
 //               colore sia cambiato, va reso visibile e controllato a mano
@@ -2455,7 +2469,9 @@ function diffSnapshots(prevSnap, currSnap){
     const p = prevSnap.entries[key], n = currSnap.entries[key];
     if(!p || !n) continue;
     if(p.color !== n.color){
-      changes.push({key, kind:'COLORE', dow:n.dow, prevCoord:p.coord, prevColor:p.color, currCoord:n.coord, currColor:n.color});
+      changes.push({key, kind:'COLORE', dow:n.dow, prevCoord:p.coord, prevColor:p.color, currCoord:n.coord, currColor:n.color, prevText:p.text, currText:n.text});
+    } else if(p.text !== undefined && n.text !== undefined && p.text !== n.text){
+      changes.push({key, kind:'TESTO', dow:n.dow, prevCoord:p.coord, prevColor:p.color, currCoord:n.coord, currColor:n.color, prevText:p.text, currText:n.text});
     } else if(p.coord !== n.coord){
       changes.push({key, kind:'COORD', dow:n.dow, prevCoord:p.coord, prevColor:p.color, currCoord:n.coord, currColor:n.color});
     }
@@ -2920,11 +2936,21 @@ function renderVars(){
   const changes = diffSnapshots(prevSnap, currSnap);
 
   const esc = s => String(s||'').replace(/'/g,"\\'");
-  const byKind = {COLORE:[], COORD:[], AMBIGUA:[]};
+  const byKind = {COLORE:[], TESTO:[], COORD:[], AMBIGUA:[]};
   for(const ch of changes) byKind[ch.kind].push(ch);
-  const nColore = byKind.COLORE.length;
+  // V34: i cambi di solo testo sono cambi di turno reali → contano insieme al colore.
+  const nColore = byKind.COLORE.length + byKind.TESTO.length;
+  const testoNonConfrontabile = [prevSnap, currSnap].some(sn => Object.values(sn.entries).some(e => e.text === undefined));
   const nCoord = byKind.COORD.length;
   const nAmbig = byKind.AMBIGUA.length;
+  // V35: riposo spostato = una "R" compare o sparisce nella cella (anche se
+  // cambia insieme al colore). Solo se entrambi gli import hanno il testo.
+  const haR = t => /(^|[^A-Z])R([^A-Z]|$)/.test(String(t||''));
+  const riposiSpostati = changes.filter(ch => (ch.kind==='COLORE' || ch.kind==='TESTO')
+    && ch.prevText !== undefined && ch.currText !== undefined && haR(ch.prevText) !== haR(ch.currText));
+  const etichettaRiposo = ch => haR(ch.currText)
+    ? `<span class="rip-chip turno">🟦 Turno</span> <span class="rip-arrow">➡️</span> <span class="rip-chip riposo">🅡 RIPOSO</span>`
+    : `<span class="rip-chip riposo">🅡 Riposo</span> <span class="rip-arrow">➡️</span> <span class="rip-chip turno">🟦 TURNO</span>`;
 
   // ── 1. ESITO PRINCIPALE ──────────────────────────────────────────────
   // Le date ambigue hanno priorità sull'esito mostrato: un dato ambiguo
@@ -2936,6 +2962,15 @@ function renderVars(){
     html += `<div class="hero warn">⚠️ Sono stati rilevati cambi di turno.</div>`;
   } else {
     html += `<div class="hero ok">🟢 Nessun cambio di turno rilevato.</div>`;
+  }
+
+  // V35: subito sotto l'esito, SOLO se ci sono riposi spostati.
+  if(riposiSpostati.length > 0){
+    html += `<div class="riposi-box"><div class="riposi-title">⚠️ Riposi spostati: ${riposiSpostati.length}</div>`;
+    for(const ch of riposiSpostati){
+      html += `<div class="riposi-row"><span class="riposi-date">${keyToDisplay(ch.key)} <span class="dow">${ch.dow}</span></span>${etichettaRiposo(ch)}</div>`;
+    }
+    html += `</div>`;
   }
 
   // ── 2. CONTESTO ───────────────────────────────────────────────────────
@@ -2982,6 +3017,21 @@ function renderVars(){
       }
     }
 
+    if(byKind.TESTO.length){
+      const tv = x => x ? '"'+x+'"' : '— (vuota)';
+      detailsHtml += `<div class="section-title">🔤 Testo cambiato (stesso colore) <span class="badge colore">${byKind.TESTO.length}</span></div>`;
+      for(const ch of byKind.TESTO){
+        detailsHtml += `<div class="coord-item">
+          <div class="coord-addr">${keyToDisplay(ch.key)}<span class="dow">${ch.dow}</span></div>
+          <div class="coord-change">
+            ${haR(ch.prevText) !== haR(ch.currText) ? etichettaRiposo(ch) : `${swatchHtml(ch.currColor)}<span class="coord-hex">${tv(ch.prevText)}</span>
+            <span class="coord-arrow">→</span>
+            <span class="coord-hex">${tv(ch.currText)}</span>`}
+          </div>
+        </div>`;
+      }
+    }
+
     if(byKind.COORD.length){
       detailsHtml += `<div class="section-title">📍 Coordinata cambiata (stesso colore) <span class="badge coord">${byKind.COORD.length}</span></div>`;
       for(const ch of byKind.COORD){
@@ -3013,6 +3063,9 @@ function renderVars(){
       // dati per il modal ambiguo (evita di reincodificare tutto in onclick)
       window.__ambigChanges = byKind.AMBIGUA;
     }
+  }
+  if(testoNonConfrontabile){
+    html += `<div class="compare-meta" style="font-size:12px">🔤 Testo delle celle (R, V, pp…) non confrontato: uno dei due file è stato importato con una versione precedente alla V34. Reimporta i due file (prima il più vecchio) per includerlo.</div>`;
   }
   html += `<details class="collapsible"><summary>📋 Dettagli modifiche</summary><div class="details-body">${detailsHtml}</div></details>`;
 
@@ -3198,159 +3251,6 @@ function showToast(msg, type=''){
     setTimeout(()=>div.remove(),400);
   },3800);
 }
-
-// ═══════════════════════════════════════════════════════════════════════════
-// ─── 🔤 TESTO CELLE (V33) — modulo additivo, nessuna funzione protetta toccata
-// Problema reale (01/12/2026): diffSnapshots() confronta solo il colore, quindi
-// una "R" aggiunta/tolta su una cella dello stesso colore (es. 22/12 e 24/12,
-// bianco → bianco) non veniva segnalata.
-// Soluzione a basso rischio, scelta dall'utente al posto di modificare il Motore:
-// - NON modifica parseXlsxByDate(), diffSnapshots(), renderVars(), handleXlsx(),
-//   importSnapshot(), switchTab(), renderActiveTab() né alcuna altra funzione.
-// - NON introduce un secondo lettore delle date: chiama parseXlsxByDate() (solo
-//   lettura, funzione pura) e legge il testo ESATTAMENTE nelle celle (coord)
-//   che il Motore ha già associato a ogni data.
-// - Il testo viene legato allo snapshot del Motore tramite il suo id, in una
-//   chiave localStorage separata (tm_cell_text_v1). state.snaps non viene toccato.
-// - Il risultato viene aggiunto alla vista Confronto DOPO che renderVars() l'ha
-//   disegnata (MutationObserver su #view-vars): solo aggiunta di elementi.
-// Limiti dichiarati: gli snapshot importati prima di V33 non hanno il testo
-// (→ "testo non disponibile", mai un falso cambio); export/import JSON del
-// Motore non trasporta il testo (formato JSON invariato).
-// ═══════════════════════════════════════════════════════════════════════════
-const CT_STORAGE_KEY = 'tm_cell_text_v1';
-
-function ctLoad(){
-  try{ return JSON.parse(localStorage.getItem(CT_STORAGE_KEY) || '{}') || {}; }
-  catch(e){ return {}; }
-}
-function ctSave(store){
-  // Pulizia: tiene solo i testi di snapshot ancora presenti nel Motore.
-  const vivi = new Set(state.snaps.map(s => String(s.id)));
-  const pulito = {};
-  for(const id in store){ if(vivi.has(id)) pulito[id] = store[id]; }
-  try{ localStorage.setItem(CT_STORAGE_KEY, JSON.stringify(pulito)); }catch(e){}
-}
-
-// Legge il testo nelle celle che il Motore ha associato alle date dello snapshot.
-// Ritorna {key: testo} solo per le date non ambigue con coordinata coincidente.
-function ctExtractTexts(buffer, snap){
-  const result = parseXlsxByDate(buffer, snap.empName);       // stessa lettura del Motore
-  const wb = XLSX.read(buffer, {type:'array', cellStyles:true, raw:false});
-  const sheetName = wb.SheetNames.find(n => n.trim().toUpperCase() === 'ATTUALE');
-  if(!sheetName) return null;
-  const ws = wb.Sheets[sheetName];
-  const texts = {};
-  for(const key in snap.entries){
-    const e = result.entries[key];
-    // Controllo di coerenza: stessa cella che il Motore ha salvato nello snapshot.
-    if(!e || e.coord !== snap.entries[key].coord) continue;
-    const rc = XLSX.utils.decode_cell(e.coord);
-    texts[key] = getCellVal(ws, rc.r, rc.c).toUpperCase();
-  }
-  return texts;
-}
-
-// Aspetta che handleXlsx()/importSnapshot() abbiano creato lo snapshot di questo
-// file, poi ne salva i testi. Nessuna interferenza con il flusso del Motore.
-function ctAttachWhenImported(file, buffer, tentativi){
-  const lm = file.lastModified ? new Date(file.lastModified).toISOString() : null;
-  const store = ctLoad();
-  const snap = [...state.snaps].reverse().find(s =>
-    s.fileName === file.name && s.browserLastModified === lm && !store[String(s.id)]);
-  if(!snap){
-    if(tentativi > 0) setTimeout(() => ctAttachWhenImported(file, buffer, tentativi - 1), 150);
-    return;
-  }
-  try{
-    const texts = ctExtractTexts(buffer, snap);
-    if(!texts) return;
-    store[String(snap.id)] = {texts};
-    ctSave(store);
-    const ctx = ctCompute(snap.empName);
-    if(ctx && ctx.curr.id === snap.id && ctx.changes.length > 0){
-      showToast('🔤 ' + ctx.changes.length + ' cambio/i di testo (R, V, pp…) con lo stesso colore', 'warn');
-      if(state.activeTab !== 'vars') setTimeout(() => switchTab('vars'), 600);
-    }
-    if(state.activeTab === 'vars') ctDecorate();
-  }catch(err){
-    // Il modulo testo non deve mai bloccare il Motore: in caso di errore,
-    // semplicemente non c'è il confronto del testo per questo import.
-    console.error('Testo celle:', err);
-  }
-}
-
-document.addEventListener('change', function(e){
-  if(!e.target || e.target.id !== 'fileXlsx') return;
-  const files = e.target.files;
-  if(!files || files.length === 0) return;
-  const file = files[0];
-  const reader = new FileReader();
-  reader.onload = function(ev){
-    ctAttachWhenImported(file, new Uint8Array(ev.target.result), 40); // fino a ~6 s
-  };
-  reader.readAsArrayBuffer(file);
-}, true);
-
-// Stessa coppia di snapshot che usa renderVars(): penultimo e ultimo per data file.
-function ctCompute(empName){
-  const compatible = state.snaps.filter(s => s.empName === empName);
-  if(compatible.length < 2) return null;
-  const sorted = sortByEffectiveDate(compatible);
-  const prev = sorted[sorted.length - 2], curr = sorted[sorted.length - 1];
-  const store = ctLoad();
-  const tp = store[String(prev.id)], tc = store[String(curr.id)];
-  if(!tp || !tc) return {prev, curr, changes: [], disponibile: false, manca: !tp ? 'precedente' : 'attuale'};
-  const changes = [];
-  for(const key in curr.entries){
-    const p = prev.entries[key], n = curr.entries[key];
-    if(!p || !n) continue;
-    if(prev.ambiguous[key] || curr.ambiguous[key]) continue;  // già segnalate dal Motore
-    if(p.color !== n.color) continue;                          // già "Colore cambiato"
-    if(!(key in tp.texts) || !(key in tc.texts)) continue;
-    if(tp.texts[key] !== tc.texts[key]){
-      changes.push({key, dow: n.dow, color: n.color, prevText: tp.texts[key], currText: tc.texts[key]});
-    }
-  }
-  changes.sort((a, b) => a.key.localeCompare(b.key));
-  return {prev, curr, changes, disponibile: true};
-}
-
-// Aggiunge il risultato alla vista Confronto già disegnata da renderVars().
-function ctDecorate(){
-  const view = document.getElementById('view-vars');
-  if(!view || view.querySelector('#ct-box')) return;
-  const ctx = ctCompute(getEmpName());
-  if(!ctx) return;
-  const t = s => s ? '"' + s + '"' : '— (vuota)';
-  let html = '';
-  if(!ctx.disponibile){
-    html = `<div class="compare-meta" style="font-size:12px">🔤 Confronto del testo (R, V, pp…) non disponibile: il file ${ctx.manca} è stato importato con una versione precedente dell'app. Reimporta i due file (prima il più vecchio) per vederlo.</div>`;
-  } else if(ctx.changes.length === 0){
-    html = `<div class="compare-meta" style="font-size:12px">🔤 Testo delle celle: nessun cambio (R, V, pp… invariati).</div>`;
-  } else {
-    html = `<div class="banner warn">🔤 <strong>${ctx.changes.length} cambio/i di testo</strong> con lo stesso colore (es. una R aggiunta o tolta): non compaiono nel conteggio "Cambi turno" qui sopra, ma sono cambi reali.</div>`;
-    html += `<div class="section-title">🔤 Testo cambiato (stesso colore) <span class="badge colore">${ctx.changes.length}</span></div>`;
-    for(const ch of ctx.changes){
-      html += `<div class="coord-item">
-        <div class="coord-addr">${keyToDisplay(ch.key)}<span class="dow">${ch.dow}</span></div>
-        <div class="coord-change">${swatchHtml(ch.color)}<span class="coord-hex">${t(ch.prevText)}</span>
-          <span class="coord-arrow">→</span><span class="coord-hex">${t(ch.currText)}</span></div>
-      </div>`;
-    }
-  }
-  const box = document.createElement('div');
-  box.id = 'ct-box';
-  box.style.margin = '10px 0';
-  box.innerHTML = html;
-  const anchor = view.querySelector('.summary-row');
-  if(anchor && anchor.nextSibling) view.insertBefore(box, anchor.nextSibling);
-  else view.appendChild(box);
-}
-
-new MutationObserver(() => {
-  if(state.activeTab === 'vars') ctDecorate();
-}).observe(document.getElementById('view-vars'), {childList: true});
 
 // ─── INIT ────────────────────────────────────────────────────────────────────
 loadSnaps();

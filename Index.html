@@ -1,0 +1,3265 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>TurniMonitor — Confronto per data</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0f1117;--surface:#1a1d27;--surface2:#22263a;--border:#2a2e42;
+  --text:#e8eaf6;--text2:#9099b8;--accent:#4f8ef7;
+  --warn:#f0d020;--err:#e83040;--ok:#3fcf6f;--ambig:#c060f0;
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px}
+a{color:var(--accent)}
+#app{display:flex;flex-direction:column;height:100%}
+/* HEADER */
+#header{background:var(--surface);border-bottom:1px solid var(--border);padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#header h1{font-size:16px;font-weight:700;color:var(--accent);flex:0 0 auto}
+#emp-wrap{display:flex;gap:6px;align-items:center;flex:1 1 auto;min-width:160px}
+#emp-wrap label{color:var(--text2);font-size:12px;white-space:nowrap}
+#empInput{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:5px 8px;border-radius:6px;width:120px;font-size:13px;text-transform:uppercase}
+#empSelect{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:5px 8px;border-radius:6px;width:140px;font-size:13px;text-transform:uppercase}
+/* MAIN USER — visivamente distinto da emp-wrap/empSelect */
+#mainuser-bar{background:#332800;border-bottom:1px solid var(--border);padding:8px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px}
+#mainuser-label{color:var(--warn);font-weight:700}
+#mainuser-value{color:var(--text);font-weight:700;text-transform:uppercase}
+#mainuser-warn{color:var(--warn);font-size:11px}
+#mainuser-picker-item{background:var(--surface2);border-radius:8px;padding:9px 11px;margin-bottom:6px;font-weight:700;text-transform:uppercase;cursor:pointer}
+#mainuser-picker-item:active{opacity:.8}
+#import-btns{display:flex;gap:6px;flex-wrap:wrap}
+.btn{background:var(--accent);color:#fff;border:none;padding:7px 13px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.btn:active{opacity:.8}
+.btn.sec{background:var(--surface2);border:1px solid var(--border);color:var(--text)}
+.btn.danger{background:#8b1a1a}
+.btn.sm{padding:5px 9px;font-size:12px}
+/* TABS */
+#tabs{background:var(--surface);border-bottom:1px solid var(--border);display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch}
+#tabs::-webkit-scrollbar{display:none}
+.tab{flex:1 1 0;min-width:0;padding:10px 6px;cursor:pointer;font-size:12px;font-weight:600;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;border-bottom:2px solid transparent;-webkit-tap-highlight-color:transparent}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+@media (max-width:400px){
+  .tab{font-size:10.5px;padding:9px 2px}
+}
+/* CONTENT */
+#content{flex:1;overflow-y:auto;padding:12px;-webkit-overflow-scrolling:touch}
+/* SWATCH */
+.swatch{display:inline-block;width:18px;height:18px;border-radius:4px;border:1px solid rgba(255,255,255,.25);vertical-align:middle}
+.swatch.none{background:repeating-linear-gradient(45deg,#333,#333 4px,#222 4px,#222 8px)}
+.swatch.unresolved{background:repeating-linear-gradient(45deg,#553,#553 4px,#330 4px,#330 8px)}
+/* ANOMALY BANNER */
+.banner{border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:12px;line-height:1.5}
+.banner.warn{background:#332800;border:1px solid var(--warn);color:var(--warn)}
+.banner.err{background:#330a0a;border:1px solid var(--err);color:var(--err)}
+.banner.ok{background:#0a3320;border:1px solid var(--ok);color:var(--ok)}
+.banner.ambig{background:#2a0a33;border:1px solid var(--ambig);color:var(--ambig)}
+/* COMPARE META */
+.compare-meta{background:var(--surface2);border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:12px;color:var(--text2);line-height:1.7}
+.compare-meta strong{color:var(--text)}
+/* SECTION */
+.section-title{font-size:12px;font-weight:700;color:var(--text2);margin:16px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px}
+.section-title:first-child{margin-top:0}
+.badge{font-size:10px;font-weight:700;padding:1px 6px;border-radius:10px;background:var(--surface2)}
+.badge.colore{color:var(--accent)}
+.riposi-box{background:rgba(255,140,0,.14);border:2px solid #ff8c00;border-radius:12px;padding:12px 14px;margin:10px 0}
+.riposi-title{font-size:18px;font-weight:800;color:#ffb347;margin-bottom:8px}
+.riposi-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 0;border-top:1px solid rgba(255,140,0,.3);font-size:15px}
+.riposi-date{font-family:monospace;font-weight:700;min-width:92px}
+.rip-chip{padding:3px 8px;border-radius:8px;font-weight:800;font-size:14px}
+.rip-chip.turno{background:rgba(70,130,255,.2);color:#8fb4ff}
+.rip-chip.riposo{background:rgba(255,140,0,.25);color:#ffb347}
+.rip-arrow{font-size:14px}
+.badge.coord{color:var(--warn)}
+.badge.ambig{color:var(--ambig)}
+/* COORD ITEM */
+.coord-item{background:var(--surface);border-radius:8px;padding:9px 11px;margin-bottom:6px;display:flex;align-items:center;gap:10px;border-left:4px solid var(--accent);cursor:pointer}
+.coord-item.coord{border-left-color:var(--warn)}
+.coord-item.ambig{border-left-color:var(--ambig)}
+.coord-addr{font-weight:700;font-size:13px;min-width:78px;font-family:ui-monospace,monospace}
+.coord-addr .dow{display:block;font-size:10px;font-weight:400;color:var(--text2)}
+.coord-change{display:flex;align-items:center;gap:8px;flex:1;flex-wrap:wrap}
+.coord-hex{font-size:11px;color:var(--text2);font-family:ui-monospace,monospace}
+.coord-arrow{color:var(--text2);font-size:13px}
+/* SNAPSHOT */
+.snap-item{background:var(--surface);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.snap-title{font-weight:700;font-size:13px}
+.snap-sub{font-size:11px;color:var(--text2);margin-top:2px;line-height:1.6}
+.snap-btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+/* DIAG */
+#diag{background:var(--surface2);border-radius:8px;padding:10px 12px;margin-top:16px;font-size:11px;color:var(--text2);line-height:1.7}
+#diag h4{font-size:12px;color:var(--text);margin-bottom:4px}
+/* TOAST */
+#toast-wrap{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:9999;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;width:90%;max-width:380px}
+.toast{background:#222640;border:1px solid var(--border);color:var(--text);padding:10px 16px;border-radius:10px;font-size:13px;font-weight:600;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none;width:100%}
+.toast.show{opacity:1}
+.toast.err{border-color:var(--err);color:var(--err)}
+.toast.warn{border-color:var(--warn);color:var(--warn)}
+/* MODAL */
+#modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:8000;align-items:center;justify-content:center}
+#modal-bg.open{display:flex}
+#modal{background:var(--surface);border-radius:12px;padding:16px;max-width:340px;width:90%;max-height:80vh;overflow-y:auto}
+#modal h3{font-size:15px;margin-bottom:10px;font-family:ui-monospace,monospace}
+#modal .modal-row{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--border);font-size:13px;gap:10px}
+#modal .modal-row:last-child{border:none}
+#modal .modal-sub{font-size:11px;color:var(--text2);padding:4px 0}
+/* EMPTY */
+.empty{text-align:center;color:var(--text2);padding:40px 20px;font-size:14px}
+.empty .empty-icon{font-size:40px;margin-bottom:10px}
+.mt8{margin-top:8px}
+/* HERO ESITO (FS-001) */
+.hero{border-radius:10px;padding:14px 16px;margin-bottom:12px;font-size:15px;font-weight:700;text-align:center;line-height:1.4}
+.hero.ok{background:#0a3320;border:1px solid var(--ok);color:var(--ok)}
+.hero.warn{background:#332800;border:1px solid var(--warn);color:var(--warn)}
+.hero.ambig{background:#2a0a33;border:1px solid var(--ambig);color:var(--ambig)}
+.hero .hero-sub{display:block;font-size:12px;font-weight:400;margin-top:4px;opacity:.85}
+/* RIEPILOGO CONTATORI */
+.summary-row{display:flex;gap:8px;margin-bottom:10px}
+.summary-cell{flex:1;background:var(--surface2);border-radius:8px;padding:10px 6px;text-align:center}
+.summary-cell .n{display:block;font-size:20px;font-weight:800}
+.summary-cell .lbl{display:block;font-size:10px;color:var(--text2);margin-top:2px}
+.summary-cell.colore .n{color:var(--ok)}
+.summary-cell.coord .n{color:var(--warn)}
+.summary-cell.ambig .n{color:var(--ambig)}
+.desc-msg{font-size:13px;color:var(--text2);text-align:center;margin-bottom:14px;font-style:italic}
+/* COLLASSABILI */
+details.collapsible{margin-top:10px}
+details.collapsible>summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--text2);padding:8px 10px;background:var(--surface2);border-radius:8px;list-style:none;-webkit-tap-highlight-color:transparent}
+details.collapsible>summary::-webkit-details-marker{display:none}
+details.collapsible>summary::before{content:'▸ ';display:inline-block;transition:transform .15s}
+details.collapsible[open]>summary::before{content:'▾ '}
+details.collapsible>summary:active{opacity:.8}
+details.collapsible .details-body{padding-top:8px}
+
+/* 🗓 FERIE FINDER — solo CSS, nessuna funzione protetta coinvolta */
+#view-ferie{max-height:75vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:32px;box-sizing:border-box}
+.ferie-card-list{display:flex;flex-direction:column;gap:10px;padding-bottom:12px}
+.ferie-card{background:var(--surface2);border-radius:10px;padding:12px 14px;border-left:4px solid var(--accent)}
+.ferie-card-title{font-weight:700;font-size:14px}
+.ferie-card-sub{font-size:13px;color:var(--text2);margin-top:2px}
+.ferie-card-seq{font-family:monospace;font-size:13px;margin-top:6px;letter-spacing:.5px}
+.ferie-card-gain{font-size:12px;color:var(--text2);margin-top:4px}
+.ferie-stars{display:flex;gap:6px;margin:4px 0}
+.ferie-star{font-size:20px;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+.ferie-card .details-body div{margin-bottom:4px;font-size:12px;color:var(--text2)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <h1>📅 TurniMonitor</h1>
+    <div id="emp-wrap">
+      <label for="empSelect">👤</label>
+      <select id="empSelect">
+        <option value="CHIARELLO" selected>CHIARELLO</option>
+      </select>
+    </div>
+    <div id="import-btns">
+      <button class="btn" onclick="triggerXlsx()">📂 Importa XLSX</button>
+      <button class="btn sec sm" onclick="exportJSON()">⬇ JSON</button>
+      <button class="btn sec sm" onclick="triggerImportJSON()">⬆ JSON</button>
+    </div>
+    <input id="fileXlsx" type="file" accept=".xls,.xlsx" style="display:none" onchange="handleXlsx(this)">
+    <input id="fileJson" type="file" accept=".json" style="display:none" onchange="handleImportJSON(this)">
+  </div>
+  <div id="mainuser-bar" title="Persona per cui l'app ragionerà nelle future funzioni personali — distinta dal dipendente che stai consultando qui sopra">
+    <span id="mainuser-icon">👑</span>
+    <span id="mainuser-label">Main user:</span>
+    <span id="mainuser-value">Non configurato</span>
+    <span id="mainuser-warn" style="display:none">⚠️ non nell'ultimo cartellone</span>
+    <button class="btn sec sm" id="mainuser-btn" onclick="openMainUserPicker()">Configura</button>
+  </div>
+  <!-- 🗓 FERIE FINDER — 4° tab reale. switchTab()/renderActiveTab()
+       (protette) restano byte-per-byte invariate: quando data-tab="ferie"
+       diventa attivo, renderActiveTab() nasconde già da sola le tre view
+       del motore (nessuna condizione t===X corrisponde a 'ferie'). La sola
+       parte aggiuntiva — mostrare #view-ferie in quel caso — è cablata nel
+       modulo Ferie Finder più sotto, mai dentro le funzioni protette. -->
+  <!-- 🕵️ AUDIT STORICO — 5° tab reale, stesso pattern del Ferie Finder:
+       switchTab()/renderActiveTab() (protette) restano invariate. Quando
+       data-tab="audit" diventa attivo, renderActiveTab() nasconde già da
+       sola le view del motore (nessuna condizione t===X corrisponde ad
+       'audit'). La sola parte aggiuntiva — mostrare #view-audit — è
+       cablata nel modulo Audit più sotto, mai dentro le funzioni protette. -->
+  <div id="tabs">
+    <div class="tab active" data-tab="vars">Confronto</div>
+    <div class="tab" data-tab="snaps">Storico</div>
+    <div class="tab" data-tab="colleagues">👑 Colleghi</div>
+    <div class="tab" data-tab="ferie">🗓 Ferie</div>
+    <div class="tab" data-tab="audit">🕵️ Audit</div>
+  </div>
+  <div id="content">
+    <div id="view-vars"></div>
+    <div id="view-snaps" style="display:none"></div>
+    <div id="view-colleagues" style="display:none"></div>
+    <div id="view-ferie" style="display:none;padding:14px"></div>
+    <div id="view-audit" style="display:none;padding:14px"></div>
+  </div>
+</div>
+<div id="toast-wrap"></div>
+<div id="modal-bg" onclick="closeModal()">
+  <div id="modal" onclick="event.stopPropagation()">
+    <h3 id="modal-title"></h3>
+    <div id="modal-body"></div>
+    <button id="modal-close-btn" class="btn sec mt8" style="width:100%" onclick="closeModal()">Chiudi</button>
+  </div>
+</div>
+
+<script>
+// ─── CONFIG ──────────────────────────────────────────────────────────────────
+// Formato dati v2: chiave primaria = DATA (MM-DD, senza anno, l'anno è
+// irrilevante per questo caso d'uso), non più coordinata assoluta e non
+// più riferimento grezzo riga1|riga3. Nessuna migrazione automatica dai
+// formati precedenti (tm_snaps_v10, tm_coord_v1): store separato.
+const LS_KEY = 'tm_datekey_v2';
+// FS-002 (Main user, passo 1) — chiave localStorage COMPLETAMENTE separata
+// da LS_KEY: non contiene snapshot, non tocca il formato JSON, non ha
+// alcun collegamento con state.snaps. Vive solo il nome del Main user.
+const LS_MAIN_USER_KEY = 'tm_main_user_v1';
+// Numero di colonne-giorno a destra della colonna nome, per ogni blocco
+// settimanale (L M M G V S D = 7 giorni fissi per blocco).
+const CELLS_TO_RIGHT = 7;
+// Offset colonna (1..7) -> giorno settimana, per POSIZIONE fissa nel
+// blocco. Non deduciamo il giorno settimana dalla lettera in riga 1
+// (ambigua: "M" può essere martedì o mercoledì), la lettera viene usata
+// solo come controllo incrociato diagnostico.
+const DOW_BY_OFFSET = {1:'LUN',2:'MAR',3:'MER',4:'GIO',5:'VEN',6:'SAB',7:'DOM'};
+const DOW_LETTER    = {LUN:'L',MAR:'M',MER:'M',GIO:'G',VEN:'V',SAB:'S',DOM:'D'};
+// Mesi italiani (prime 3 lettere): copre sia forma abbreviata (LUG) sia
+// forma estesa (LUGLIO), dato che entrambe iniziano con le stesse 3.
+const IT_MONTHS = {GEN:1,FEB:2,MAR:3,APR:4,MAG:5,GIU:6,LUG:7,AGO:8,SET:9,OTT:10,NOV:11,DIC:12};
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+let state = {
+  activeTab: 'vars',
+  snaps: [],
+  lastDiag: null,
+  lastImportEmp: null,
+  // FS-002 (passo 2) — separato da state.snaps, non persistito su
+  // localStorage, non ancora popolato da nessun flusso (verrà collegato
+  // a handleXlsx() in uno step successivo, non in questo).
+  employeeDirectory: {employees: [], diag: null},
+  // 🕵️ Audit storico (V29) — separato da state.snaps per decisione
+  // esplicita: contiene le "fotografie" di fogli storici realmente
+  // archiviati, mai gli snapshot del motore (che leggono solo "attuale").
+  // Persistito su una chiave localStorage propria (AUDIT_STORAGE_KEY),
+  // mai tramite loadSnaps()/saveSnaps() (protette, invariate).
+  auditSnaps: []
+};
+
+// ─── LOCALSTORAGE ────────────────────────────────────────────────────────────
+function loadSnaps(){
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    if(raw) state.snaps = JSON.parse(raw);
+  }catch(e){ state.snaps = []; }
+}
+function saveSnaps(){
+  try{
+    localStorage.setItem(LS_KEY, JSON.stringify(state.snaps));
+  }catch(e){
+    showToast('⚠️ localStorage pieno o non disponibile','warn');
+  }
+}
+
+// ─── MAIN USER (passo 1 — sola persistenza, nessuna UI) ───────────────────────
+// Distinzione architetturale permanente del progetto:
+//   getEmpName()  = "chi sto guardando" (dipendente selezionato, transiente)
+//   getMainUser() = "per chi sto usando l'app" (identità stabile, persistita)
+// Le due funzioni sono deliberatamente indipendenti: getMainUser() non
+// chiama né legge mai getEmpName(), l'ultimo import o l'ultima selezione
+// nel select. Se la chiave non esiste ancora, lo stato è "non
+// configurato" (null) — NESSUN fallback automatico a CHIARELLO qui.
+function getMainUser(){
+  try{
+    const raw = localStorage.getItem(LS_MAIN_USER_KEY);
+    if(!raw) return null;
+    const trimmed = raw.trim().toUpperCase();
+    return trimmed || null;
+  }catch(e){
+    return null;
+  }
+}
+
+function setMainUser(name){
+  try{
+    localStorage.setItem(LS_MAIN_USER_KEY, String(name||'').trim().toUpperCase());
+  }catch(e){
+    showToast('⚠️ localStorage pieno o non disponibile','warn');
+  }
+}
+
+// ─── MAIN USER — UI (passo 2) ─────────────────────────────────────────────────
+// Sola presentazione/configurazione: legge/scrive esclusivamente tramite
+// getMainUser()/setMainUser() già esistenti (non modificate). Non tocca
+// mai empSelect, state.snaps, il parser o la rubrica. Policy esplicita:
+// se il Main user salvato non compare in state.employeeDirectory
+// (l'ultimo cartellone importato), NON viene mai cambiato o cancellato —
+// si mostra solo un avviso informativo.
+function renderMainUserWidget(){
+  const mu = getMainUser();
+  const valueEl = document.getElementById('mainuser-value');
+  const warnEl = document.getElementById('mainuser-warn');
+  const btnEl = document.getElementById('mainuser-btn');
+  if(!mu){
+    valueEl.textContent = 'Non configurato';
+    warnEl.style.display = 'none';
+    btnEl.textContent = 'Configura';
+    return;
+  }
+  valueEl.textContent = mu;
+  btnEl.textContent = 'Cambia';
+  const dirNames = (state.employeeDirectory && Array.isArray(state.employeeDirectory.employees))
+    ? state.employeeDirectory.employees.map(e=>e.name)
+    : [];
+  const presentNellaRubrica = dirNames.length === 0 ? true : dirNames.includes(mu);
+  warnEl.style.display = presentNellaRubrica ? 'none' : '';
+}
+
+// Picker: riusa l'infrastruttura modale già esistente (#modal-bg/#modal),
+// elenca ESCLUSIVAMENTE i nomi già presenti in state.employeeDirectory
+// (nessuna nuova scansione, nessuna chiamata a scanEmployeeDirectory) e,
+// deliberatamente, SENZA aggiungere CHIARELLO come opzione forzata — a
+// differenza di buildEmployeeOptionNames() (usata da empSelect), qui non
+// vogliamo alcun default automatico.
+function openMainUserPicker(){
+  const names = (state.employeeDirectory && Array.isArray(state.employeeDirectory.employees))
+    ? state.employeeDirectory.employees.map(e=>e.name).sort((a,b)=>a.localeCompare(b))
+    : [];
+  document.getElementById('modal-close-btn').style.display = '';
+  document.getElementById('modal-title').textContent = '👑 Imposta Main user';
+  let body = `<div class="modal-sub">Persona per cui l'app ragionerà nelle future funzioni personali. Non influisce sul dipendente che stai consultando.</div>`;
+  if(names.length === 0){
+    body += `<div class="empty" style="padding:20px 10px"><div class="empty-icon">📭</div>Nessun cartellone importato ancora — importa un file XLSX per popolare la rubrica da cui scegliere.</div>`;
+  } else {
+    for(const n of names){
+      body += `<div id="mainuser-picker-item" onclick="chooseMainUser('${n.replace(/'/g,"\\'")}')">${n}</div>`;
+    }
+  }
+  document.getElementById('modal-body').innerHTML = body;
+  document.getElementById('modal-bg').classList.add('open');
+}
+
+function chooseMainUser(name){
+  setMainUser(name);
+  closeModal();
+  renderMainUserWidget();
+  showToast('👑 Main user impostato: '+name);
+}
+
+// ─── 👑 «IO (MAIN USER) LAVORO CON CHI?» ───────────────────────────────────────
+// Strato completamente esterno al motore v1.0. Richiama SOLO (mai modifica)
+// getCellVal(), getCellBg(), normalizeHex(), parseMonthLabel(), getMainUser().
+// NON chiama né modifica parseXlsxByDate()/diffSnapshots()/importSnapshot()/
+// scanEmployeeDirectory()/state.snaps.
+//
+// Stato volatile dedicato, SEPARATO da `state` (che governa storico/rubrica/
+// Main user): un solo cartellone attivo alla volta, mai persistito su
+// localStorage, perso ad ogni refresh per costruzione (semplice variabile
+// JS in memoria).
+let colleagueFile = null; // {fileName, buffer, loadedAt} | null
+
+// Stesse liste di esclusione già validate in scanEmployeeDirectory (FIERE,
+// testo mese ripetuto, legenda turni) — duplicate qui deliberatamente
+// all'interno di questa nuova sezione, non richiamate da scanEmployeeDirectory
+// per restare completamente indipendenti da essa.
+const COLLEAGUE_HEADER_STRINGS = new Set(['FIERE']);
+const COLLEAGUE_MONTH_LABEL_STRINGS = new Set(['GIU/LUG','LUGLIO','LUG/AGO','AGOSTO','AGO/SETT','SETTEMBRE','SETT/OTT']);
+const COLLEAGUE_SHIFT_LEGEND_STRINGS = new Set(['MATTINO 7-15','POM. 15-23','BARRATO 17-01','NOTTE 23-07']);
+function isColleagueExcludedLabel(upperText){
+  return COLLEAGUE_HEADER_STRINGS.has(upperText) || COLLEAGUE_MONTH_LABEL_STRINGS.has(upperText) || COLLEAGUE_SHIFT_LEGEND_STRINGS.has(upperText);
+}
+
+// Terza copia isolata (autorizzata esplicitamente) della logica di
+// individuazione blocco/mese/giorno/colonna. Duplica l'ORCHESTRAZIONE già
+// presente in parseXlsxByDate() (scansione ancore MESE + rollover mese sui
+// 7 giorni per blocco), ma qui su TUTTI i blocchi del foglio (non su uno
+// solo ancorato a un nome noto) — richiama parseMonthLabel()/getCellVal()
+// così come sono, non li duplica.
+function findDateColumnAcrossBlocks(ws, range, dateKey){
+  const matches = [];
+  for(let c = range.s.c; c <= range.e.c; c++){
+    if(getCellVal(ws,0,c).toUpperCase().trim() !== 'MESE') continue;
+    const nameCol = c+1;
+    const monthLabelRaw = getCellVal(ws, 2, nameCol);
+    const months = parseMonthLabel(monthLabelRaw);
+    if(!months) continue;
+    let monthIdx = 0, prevDay = null;
+    for(let off=1; off<=7; off++){
+      const cc = nameCol+off;
+      if(cc > range.e.c) break;
+      const dayNum = parseInt(getCellVal(ws,2,cc).trim(),10);
+      if(isNaN(dayNum)){ continue; }
+      if(prevDay !== null && dayNum < prevDay) monthIdx = Math.min(monthIdx+1, months.length-1);
+      prevDay = dayNum;
+      const key = String(months[monthIdx]).padStart(2,'0')+'-'+String(dayNum).padStart(2,'0');
+      if(key === dateKey) matches.push({nameCol, dayCol:cc});
+    }
+  }
+  return matches;
+}
+
+// Trova tutte le righe della colonna-nome il cui testo (dopo esclusione di
+// header/mese/legenda) coincide ESATTAMENTE col nome cercato.
+function findNameRowsInColumn(ws, range, nameCol, targetUpper){
+  const rows = [];
+  for(let r = range.s.r; r <= range.e.r; r++){
+    const raw = getCellVal(ws, r, nameCol);
+    if(!raw) continue;
+    const upper = raw.toUpperCase().trim();
+    if(isColleagueExcludedLabel(upper)) continue;
+    if(upper === targetUpper) rows.push(r);
+  }
+  return rows;
+}
+
+// Orchestratore principale. Non inventa mai un risultato: ogni ambiguità o
+// dato non affidabile produce {ok:false, reason:...}, mai un MATCH parziale.
+// NESSUNA interpretazione del colore: 'fill' resta sempre e solo il valore
+// tecnico grezzo restituito da getCellBg()+normalizeHex(), mai un nome di
+// turno.
+// Costanti configurate (punto 8 dei vincoli): valori tecnici REALI dei
+// fill dei dipendenti (non della legenda), confermati su dati reali su
+// più blocchi/mesi. Nessun cognome è mai codificato qui.
+const SHIFT_FILL = { BARRATO: 'FFFF99', POMERIGGIO: '999999', NOTTE: 'FF99CC' };
+// Scoperta tecnica confermata su dati reali (10/08, 14/14 casi esaustivi,
+// zero eccezioni): il Mattino non ha un unico fill, ma DUE fill tecnici
+// equivalenti. Un insieme, non un valore singolo.
+const MATTINO_FILLS = new Set(['NONE', 'FFFFFF']);
+
+// Sigle di assenza confermate. CP aggiunto in seguito a una correzione
+// funzionale esplicita: nel caso reale dell'utente CP indica assenza (non
+// più "presente con riserva" come nella decisione provvisoria iniziale —
+// vedi PROJECT_MANUAL.md §11 e CHANGELOG per la storia della decisione).
+// Qualunque altro contenuto, inclusa cella vuota, resta trattato come
+// presenza (mai un'esclusione per sigla sconosciuta).
+const COLLEAGUE_ABSENCE_CODES = new Set(['R', '104', 'M', 'CP']);
+function isColleagueAbsent(cellText){
+  const t = String(cellText || '').trim().toUpperCase();
+  return COLLEAGUE_ABSENCE_CODES.has(t);
+}
+
+function scanColleaguesByFill(buffer, mainUserName, dateKey){
+  let wb;
+  try{
+    wb = XLSX.read(buffer, {type:'array', cellStyles:true, raw:false});
+  }catch(e){
+    return {ok:false, reason:'file_unreadable'};
+  }
+  if(!wb || !Array.isArray(wb.SheetNames) || wb.SheetNames.length===0) return {ok:false, reason:'file_unreadable'};
+  const targetSheetName = wb.SheetNames.find(n => n.trim().toUpperCase()==='ATTUALE');
+  if(!targetSheetName) return {ok:false, reason:'no_sheet'};
+  const ws = wb.Sheets[targetSheetName];
+  if(!ws || !ws['!ref']) return {ok:false, reason:'empty_sheet'};
+  const range = XLSX.utils.decode_range(ws['!ref']);
+
+  const dateMatches = findDateColumnAcrossBlocks(ws, range, dateKey);
+  if(dateMatches.length === 0) return {ok:false, reason:'date_not_found'};
+  if(dateMatches.length > 1) return {ok:false, reason:'date_ambiguous'};
+  const {nameCol, dayCol} = dateMatches[0];
+
+  const mainUpper = String(mainUserName).trim().toUpperCase();
+  const mainRows = findNameRowsInColumn(ws, range, nameCol, mainUpper);
+  if(mainRows.length === 0) return {ok:false, reason:'mainuser_not_found'};
+  if(mainRows.length > 1) return {ok:false, reason:'mainuser_ambiguous'};
+  const mainRow = mainRows[0];
+
+  // Classificazione assente/presente SEMPRE prima della lettura del fill
+  // (vincolo 9/10): il contenuto testuale decide l'assenza, mai il colore.
+  const mainText = getCellVal(ws, mainRow, dayCol);
+  if(isColleagueAbsent(mainText)) return {ok:false, reason:'mainuser_absent'};
+
+  const mainBg = getCellBg(ws, mainRow, dayCol);
+  const mainFill = mainBg.type==='rgb' ? mainBg.hex : (mainBg.type==='unresolved' ? 'UNRESOLVED' : 'NONE');
+  // NONE non è più uno STOP: rappresenta Mattino (punto 14), gestito più
+  // sotto dal ramo di confronto ordinario. Solo UNRESOLVED resta un dato
+  // tecnicamente inaffidabile su cui non si procede mai.
+  if(mainFill === 'UNRESOLVED') return {ok:false, reason:'mainuser_fill_unresolved'};
+
+  // Elenco dinamico delle persone PRESENTI (mai assenti, per costruzione)
+  // nella stessa colonna-data, con il rispettivo fill. I cognomi non sono
+  // mai noti in anticipo: scoperti qui, per questa data, ogni volta.
+  const presentPeople = [];
+  for(let r = range.s.r; r <= range.e.r; r++){
+    if(r === mainRow) continue;
+    const raw = getCellVal(ws, r, nameCol);
+    if(!raw) continue;
+    const upper = raw.toUpperCase().trim();
+    if(isColleagueExcludedLabel(upper)) continue;
+    if(upper === mainUpper) continue;
+
+    const text = getCellVal(ws, r, dayCol);
+    if(isColleagueAbsent(text)) continue; // ASSENTE: mai un candidato, qualunque sia il fill
+
+    const bg = getCellBg(ws, r, dayCol);
+    const fill = bg.type==='rgb' ? bg.hex : (bg.type==='unresolved' ? 'UNRESOLVED' : 'NONE');
+    if(fill === 'UNRESOLVED') continue; // dato tecnico inaffidabile: mai un match
+
+    presentPeople.push({name: raw.trim(), fill});
+  }
+
+  let colleagues;
+  if(MATTINO_FILLS.has(mainFill)){
+    // Mattino -> tutti i presenti il cui fill appartiene all'insieme
+    // {NONE, FFFFFF}, mai un confronto di uguaglianza singola.
+    colleagues = presentPeople
+      .filter(p => MATTINO_FILLS.has(p.fill))
+      .map(p => ({name: p.name, fill: p.fill}));
+  } else if(mainFill === SHIFT_FILL.BARRATO){
+    // Barrato -> tutti i presenti su Pomeriggio + tutti i presenti su Notte
+    colleagues = presentPeople
+      .filter(p => p.fill === SHIFT_FILL.POMERIGGIO || p.fill === SHIFT_FILL.NOTTE)
+      .map(p => ({name: p.name, fill: p.fill}));
+  } else if(mainFill === SHIFT_FILL.POMERIGGIO){
+    // Pomeriggio -> il proprio gruppo Pomeriggio (aggiunta, non sostituzione) + Barrato
+    colleagues = presentPeople
+      .filter(p => p.fill === SHIFT_FILL.POMERIGGIO || p.fill === SHIFT_FILL.BARRATO)
+      .map(p => ({name: p.name, fill: p.fill}));
+  } else if(mainFill === SHIFT_FILL.NOTTE){
+    // Notte -> il proprio gruppo Notte (aggiunta, non sostituzione) + Barrato
+    colleagues = presentPeople
+      .filter(p => p.fill === SHIFT_FILL.NOTTE || p.fill === SHIFT_FILL.BARRATO)
+      .map(p => ({name: p.name, fill: p.fill}));
+  } else {
+    // Qualunque altro fill non riconosciuto: comportamento ordinario già
+    // esistente, stesso fill esatto tra presenti.
+    colleagues = presentPeople
+      .filter(p => p.fill === mainFill)
+      .map(p => ({name: p.name, fill: p.fill}));
+  }
+  colleagues.sort((a,b) => a.name.localeCompare(b.name));
+
+  return {
+
+    ok: true,
+    mainUserCoord: XLSX.utils.encode_cell({r:mainRow, c:dayCol}),
+    mainFill,
+    colleagues
+  };
+}
+
+const COLLEAGUE_ERROR_MESSAGES = {
+  no_mainuser: 'Main user non configurato.',
+  no_file: 'Nessun cartellone caricato.',
+  no_date: 'Seleziona una data.',
+  file_unreadable: 'Il cartellone caricato non è leggibile o non ha la struttura attesa.',
+  no_sheet: 'Il cartellone caricato non è leggibile o non ha la struttura attesa.',
+  empty_sheet: 'Il cartellone caricato non è leggibile o non ha la struttura attesa.',
+  date_not_found: 'Data non presente in questo cartellone.',
+  date_ambiguous: 'Data ambigua in questo cartellone.',
+  mainuser_not_found: 'Main user non presente nel cartellone per questa data.',
+  mainuser_ambiguous: 'Posizione del Main user ambigua per questa data.',
+  mainuser_absent: "Il Main user risulta assente in questa data — impossibile determinare con chi lavora.",
+  mainuser_fill_none: "Il Main user non ha un riempimento valido per questa data: impossibile determinare con chi lavora.",
+  mainuser_fill_unresolved: 'Il riempimento del Main user per questa data non è determinabile in modo affidabile: impossibile determinare con chi lavora.'
+};
+
+function handleColleagueFile(input){
+  const file = input.files[0];
+  if(!file) return;
+  input.value = '';
+  const reader = new FileReader();
+  reader.onload = function(e){
+    try{
+      const buffer = new Uint8Array(e.target.result);
+      XLSX.read(buffer, {type:'array'}); // verifica di leggibilità prima di sostituire lo stato
+      colleagueFile = {fileName: file.name, buffer, loadedAt: new Date().toISOString()};
+      showToast('👑 Cartellone caricato: '+file.name);
+      renderColleaguesTab();
+    }catch(err){
+      showToast('❌ File non leggibile: '+err.message, 'err');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function runColleagueQuery(){
+  const dateInput = document.getElementById('colleague-date-input');
+  const dateVal = dateInput ? dateInput.value : '';
+  const mainUser = getMainUser();
+  let result, reasonOverride = null;
+
+  if(!mainUser){ reasonOverride = 'no_mainuser'; }
+  else if(!colleagueFile){ reasonOverride = 'no_file'; }
+  else if(!dateVal){ reasonOverride = 'no_date'; }
+
+  const dateKey = dateVal ? dateVal.slice(5) : null; // 'YYYY-MM-DD' -> 'MM-DD', anno scartato deliberatamente
+
+  if(reasonOverride){
+    result = {ok:false, reason:reasonOverride};
+  } else {
+    result = scanColleaguesByFill(colleagueFile.buffer, mainUser, dateKey);
+  }
+  renderColleagueResult(result, {mainUser, dateVal, dateKey});
+}
+
+function renderColleaguesTab(){
+  // Solo etichetta/testo: nessuna nuova variabile di stato, nessuna modifica
+  // a colleagueFile o al modo in cui viene valorizzato (listener condiviso
+  // invariato, handleColleagueFile() invariata).
+  const fileStatusHtml = colleagueFile
+    ? `<span style="font-size:12px;color:var(--text2)">✅ Cartellone in uso: <strong>${colleagueFile.fileName}</strong> (dall'importazione principale)</span>`
+    : `<span style="font-size:12px;color:var(--text2)">Nessun cartellone disponibile — importa un cartellone con "📂 Importa XLSX" in alto: viene usato automaticamente anche qui.</span>`;
+  let html = `
+    <div class="compare-meta">
+      <strong>👑 Io lavoro con chi?</strong><br>
+      Confronta il riempimento tecnico della cella del Main user con quello degli altri dipendenti, nella stessa data. Nessuna interpretazione del colore: il confronto riguarda esclusivamente il dato tecnico.
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px">
+      ${fileStatusHtml}
+    </div>
+    <div style="margin-bottom:10px">
+      <button class="btn sec sm" onclick="document.getElementById('colleague-file-input').click()">📂 Usa un file diverso solo per Colleghi</button>
+      <input id="colleague-file-input" type="file" accept=".xls,.xlsx" style="display:none" onchange="handleColleagueFile(this)">
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px">
+      <input id="colleague-date-input" type="date" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font-size:13px">
+      <button class="btn sm" onclick="runColleagueQuery()">Chiedi</button>
+    </div>
+    <div id="colleague-result"></div>
+  `;
+  document.getElementById('view-colleagues').innerHTML = html;
+}
+
+function renderColleagueResult(result, ctx){
+  const box = document.getElementById('colleague-result');
+  if(!box) return;
+  if(!result.ok){
+    box.innerHTML = `<div class="banner err">⚠️ ${COLLEAGUE_ERROR_MESSAGES[result.reason] || 'Impossibile completare la richiesta.'}</div>`;
+    return;
+  }
+  const dataDisplay = ctx.dateVal ? new Date(ctx.dateVal+'T00:00:00').toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'}) : '';
+  let html = `<div class="compare-meta">
+    Data: <strong>${dataDisplay}</strong><br>
+    Main user: <strong>${ctx.mainUser}</strong><br>
+    Cartellone: <strong>${colleagueFile.fileName}</strong>
+  </div>`;
+  html += `<div class="desc-msg" style="font-style:normal">Le persone elencate hanno lo stesso riempimento della cella del Main user nella data selezionata.</div>`;
+  if(result.colleagues.length === 0){
+    html += `<div class="empty"><div class="empty-icon">🙅</div>Nessun collega con lo stesso riempimento nella data selezionata.</div>`;
+  } else {
+    html += `<div class="section-title">Colleghi <span class="badge colore">${result.colleagues.length}</span></div>`;
+    // Solo presentazione: lettera + quadratino ricavati dal fill tecnico già
+    // calcolato da scanColleaguesByFill(). Riusa SHIFT_FILL/MATTINO_FILLS
+    // (nessun hex nuovo). Fill non classificato: solo quadratino, nessuna
+    // lettera inventata. Quadratino locale a Colleghi (nessuna dipendenza
+    // da swatchHtml()/Motore).
+    const shiftBadge = (fill) => {
+      let letter = '', title = '#'+fill;
+      if(MATTINO_FILLS.has(fill)){ letter = 'M'; title = 'Mattino'; }
+      else if(fill === SHIFT_FILL.BARRATO){ letter = 'B'; title = 'Barrato'; }
+      else if(fill === SHIFT_FILL.POMERIGGIO){ letter = 'P'; title = 'Pomeriggio'; }
+      else if(fill === SHIFT_FILL.NOTTE){ letter = 'N'; title = 'Notte'; }
+      const bg = (fill === 'NONE') ? '#FFFFFF' : '#'+fill;
+      const sq = `<span title="${title}" style="display:inline-block;width:18px;height:18px;border-radius:4px;border:1px solid rgba(255,255,255,.35);background:${bg};vertical-align:middle;margin-left:10px"></span>`;
+      const lt = letter ? `<strong style="margin-left:8px;font-size:15px">${letter}</strong>` : '';
+      return sq + lt;
+    };
+    for(const c of result.colleagues){
+      html += `<div class="coord-item" style="cursor:default"><div class="coord-addr" style="min-width:auto">${c.name}${shiftBadge(c.fill)}</div></div>`;
+    }
+  }
+  html += `<div style="font-size:11px;color:var(--text2);margin-top:10px">Il confronto viene effettuato sul riempimento tecnico delle celle del cartellone (${result.mainFill}).</div>`;
+  box.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ─── 🗓 FERIE FINDER (v0.3 — prima implementazione) ─────────────────────────
+// Terzo strato completamente indipendente. Richiama SOLO (mai modifica)
+// getCellVal(), getCellBg(), normalizeHex(), parseMonthLabel(), getMainUser().
+// NON chiama né modifica parseXlsxByDate()/diffSnapshots()/importSnapshot()/
+// scanEmployeeDirectory()/handleXlsx()/state.snaps/colleagueFile/
+// scanColleaguesByFill(). Non condivide stato con nessuno dei due strati
+// precedenti. Non usa switchTab()/renderActiveTab() (funzioni protette): il
+// pannello ha un proprio toggle indipendente (vedi UI più sotto).
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ─── Acquisizione buffer senza terzo upload manuale ────────────────────────
+// Verificato DAL VIVO (dispositivo reale, file reale, capture-phase
+// confermata dall'utente): un listener 'change' su document con
+// capture:true viene eseguito PRIMA dell'handler inline
+// onchange="handleXlsx(this)" sull'input #fileXlsx, quindi legge
+// event.target.files[0] prima che handleXlsx() esegua input.value=''.
+// handleXlsx() non viene letta né modificata da questo listener: è un
+// ascoltatore aggiuntivo e indipendente sullo stesso evento nativo del
+// browser, non una modifica alla funzione protetta.
+let ferieFinderBuffer = null;   // Uint8Array | null — solo in memoria, mai in localStorage
+let ferieFinderFileName = null;
+let lastFerieScan = null;              // ultima scansione riuscita, per il re-render leggero dopo un voto
+let lastRenderedFerieOpportunities = []; // opportunità attualmente in vista, per risalire dalla stella cliccata all'opportunità
+
+// ─── Ingest fisico unico — Colleghi e Audit (V30) ──────────────────────────
+// Stesso identico schema del blocco Ferie Finder qui sopra: NON tocca
+// handleXlsx(), NON tocca handleColleagueFile()/handleAuditFile() (che
+// restano perfettamente funzionanti come percorso manuale/fallback), NON
+// unifica parser/stato/logica tra i moduli. Scrive direttamente nelle
+// variabili di stato già usate dai rispettivi handler manuali
+// (colleagueFile, auditFile + auditRecognizedSheets/auditUnrecognizedSheets/
+// auditSelectedSheet), riusando auditListSheets() che è la STESSA funzione
+// già chiamata da handleAuditFile() (nessuna logica nuova, solo un secondo
+// chiamante). Se la tab Colleghi/Audit è attiva, richiama il relativo
+// render di modulo (renderColleaguesTab()/renderAuditPanel() — non protette,
+// distinte da renderActiveTab()); altrimenti il buffer resta disponibile in
+// stato e verrà mostrato al primo render utile quando l'utente entra nella
+// tab. Nessuna analisi automatica di mesi storici: solo popolamento dei
+// dati che handleAuditFile() popola già oggi al caricamento manuale.
+document.addEventListener('change', function(e){
+  if(!e.target || e.target.id !== 'fileXlsx') return;
+  const files = e.target.files;
+  if(!files || files.length === 0) return; // 'change' scatenato senza file (es. annullamento)
+  const file = files[0];
+  const reader = new FileReader();
+  reader.onload = function(ev){
+    const buffer = new Uint8Array(ev.target.result);
+
+    // 👑 Colleghi — stessa forma-dati e stessa verifica di leggibilità già
+    // usate da handleColleagueFile().
+    try{
+      XLSX.read(buffer, {type:'array'});
+      colleagueFile = {fileName: file.name, buffer, loadedAt: new Date().toISOString()};
+      if(state.activeTab === 'colleagues') renderColleaguesTab();
+    }catch(err){
+      // Lettura fallita per Colleghi: non blocca in alcun modo il motore
+      // né gli altri moduli. Nessun toast automatico (non è un upload
+      // esplicito): il percorso manuale resta disponibile come fallback.
+      colleagueFile = null;
+    }
+
+    // 🕵️ Audit — riusa auditListSheets(), la STESSA funzione già chiamata
+    // da handleAuditFile(), quindi nessuna logica di parsing nuova.
+    try{
+      const listing = auditListSheets(buffer);
+      if(listing.ok){
+        auditFile = {fileName: file.name, buffer, loadedAt: new Date().toISOString()};
+        auditRecognizedSheets = listing.recognized;
+        auditUnrecognizedSheets = listing.unrecognized;
+        auditSelectedSheet = null;
+        if(!auditSelectedEmpName){
+          const mu = getMainUser();
+          if(mu) auditSelectedEmpName = mu;
+        }
+        if(state.activeTab === 'audit') renderAuditPanel();
+      } else {
+        // File non riconosciuto per l'Audit: nessun toast automatico,
+        // stato Audit non toccato. Il percorso manuale resta disponibile.
+        auditFile = null;
+      }
+    }catch(err){
+      auditFile = null;
+    }
+
+    // 🗓 Ferie Finder — logica invariata, spostata solo di posizione
+    // all'interno dello stesso reader.onload condiviso.
+    try{
+      XLSX.read(buffer, {type:'array'}); // verifica di leggibilità prima di sostituire lo stato
+      ferieFinderBuffer = buffer;
+      ferieFinderFileName = file.name;
+      if(state.activeTab === 'ferie') renderFerieFinderPanel();
+    }catch(err){
+      // Lettura fallita per il Ferie Finder: non blocca in alcun modo il
+      // motore, che gestisce lo stesso file per conto proprio in handleXlsx().
+      ferieFinderBuffer = null;
+      ferieFinderFileName = null;
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}, true); // capture:true — condizione necessaria alla tecnica, verificata dal vivo
+
+// ─── Costanti tecniche (valori reali confermati sul cartellone reale) ──────
+const FF_REST_TEXT = 'R';
+const FF_BLUE_FILL = '0000FF'; // ferie già confermate: fill reale confermato, significato da specifica v0.3
+const FF_WORK_FILLS = new Set(['NONE','FFFFFF','999999','FF99CC','FFFF99']); // mattino(x2)/pomeriggio/notte/barrato
+// Casi osservati sul file reale ma esplicitamente NON classificati per
+// scelta (restano sempre INDETERMINATO, mai forzati a L o GIÀ_LIBERO):
+//   - fill 'FF0000' su cella vuota
+//   - testo 'PP 1.5'
+// Nessuna lista di esclusione dedicata: la classificazione sotto riconosce
+// solo i casi noti, tutto il resto ricade automaticamente in INDETERMINATO.
+const FF_MAX_HORIZON_WEEKS = 10;        // tetto nominale (§3 spec)
+const FF_MIN_ADVANCE_DAYS_DEFAULT = 23; // valore iniziale proposto in specifica, configurabile da UI
+const FF_MAX_FERIE_COST = 5;            // fascia interessante (§6 spec)
+
+// ─── Classificazione giorno ─────────────────────────────────────────────────
+// GIÀ_LIBERO: testo 'R' (qualunque fill — il testo decide sempre prima del
+//   colore, stessa regola già in isColleagueAbsent) oppure cella vuota su
+//   fill blu confermato (0000FF). R+blu conta come GIÀ_LIBERO ai fini della
+//   logica; l'informazione blu è comunque preservata (flag `blue`) per la
+//   sola resa visiva, come da decisione confermata.
+// L: cella vuota su uno dei quattro fill di turno noti.
+// INDETERMINATO: tutto il resto — mai forzato a L o GIÀ_LIBERO.
+function classifyFerieDay(text, fill){
+  const t = String(text||'').trim().toUpperCase();
+  const isBlue = (fill === FF_BLUE_FILL);
+  if(t === FF_REST_TEXT) return {cls:'GIA_LIBERO', blue:isBlue};
+  if(t === '' && isBlue) return {cls:'GIA_LIBERO', blue:true};
+  if(t === '' && FF_WORK_FILLS.has(fill)) return {cls:'L', blue:false};
+  return {cls:'INDETERMINATO', blue:isBlue};
+}
+function ffIsRestLike(day){ return day.classification.cls === 'GIA_LIBERO'; }
+function ffIsWork(day){ return day.classification.cls === 'L'; }
+
+// ─── Scansione multi-blocco, intervallo di date del Main user ──────────────
+// Duplica DELIBERATAMENTE l'orchestrazione di attraversamento blocchi già
+// vista in parseXlsxByDate()/findDateColumnAcrossBlocks() (ancora 'MESE',
+// rollover mese sui 7 giorni per blocco), per restare completamente
+// indipendente da entrambe — richiama getCellVal()/getCellBg()/
+// normalizeHex()/parseMonthLabel() così come sono, non li duplica. A
+// differenza loro, cattura qui SIA testo SIA fill, per TUTTE le date di
+// TUTTI i blocchi (non una singola data, non un solo blocco ancorato a un
+// nome noto), e assegna l'anno reale con lo stesso principio di rollover
+// già usato per il mese: quando il mese di un giorno è INFERIORE al mese
+// del giorno precedente nella sequenza cronologica intera del foglio,
+// l'anno avanza di 1.
+// NON VERIFICATO DAL VIVO: nessun caso reale di rollover anno
+// (dicembre→gennaio) disponibile in questo file (copre solo agosto→ottobre
+// dello stesso anno) — logica scritta per correttezza strutturale, non
+// testata su un caso reale.
+function scanMainUserScheduleRange(buffer, mainUserName){
+  let wb;
+  try{
+    wb = XLSX.read(buffer, {type:'array', cellStyles:true, raw:false});
+  }catch(e){
+    return {ok:false, reason:'file_unreadable'};
+  }
+  if(!wb || !Array.isArray(wb.SheetNames) || wb.SheetNames.length===0) return {ok:false, reason:'file_unreadable'};
+  const targetSheetName = wb.SheetNames.find(n => n.trim().toUpperCase()==='ATTUALE');
+  if(!targetSheetName) return {ok:false, reason:'no_sheet'};
+  const ws = wb.Sheets[targetSheetName];
+  if(!ws || !ws['!ref']) return {ok:false, reason:'empty_sheet'};
+  const range = XLSX.utils.decode_range(ws['!ref']);
+
+  const mainUpper = String(mainUserName).trim().toUpperCase();
+  const today = new Date();
+  today.setHours(0,0,0,0);
+
+  const blocks = [];
+  for(let c = range.s.c; c <= range.e.c; c++){
+    if(getCellVal(ws,0,c).toUpperCase().trim() !== 'MESE') continue;
+    const nameCol = c+1;
+    const months = parseMonthLabel(getCellVal(ws,2,nameCol));
+    if(!months) continue;
+    blocks.push({nameCol, months});
+  }
+  if(blocks.length === 0) return {ok:false, reason:'no_blocks_found'};
+
+  let year = today.getFullYear(), prevMonth = null;
+  const sequence = [];
+  let mainUserMissingBlocks = 0;
+
+  for(const block of blocks){
+    let monthIdx = 0, prevDayInBlock = null;
+    const rows = [];
+    for(let r = range.s.r; r <= range.e.r; r++){
+      const raw = getCellVal(ws, r, block.nameCol);
+      if(!raw) continue;
+      if(raw.toUpperCase().trim() === mainUpper) rows.push(r);
+    }
+    if(rows.length === 0){ mainUserMissingBlocks++; continue; }
+    if(rows.length > 1) return {ok:false, reason:'mainuser_ambiguous'};
+    const mainRow = rows[0];
+
+    for(let off=1; off<=7; off++){
+      const cc = block.nameCol+off;
+      if(cc > range.e.c) break;
+      const dayNum = parseInt(getCellVal(ws,2,cc).trim(),10);
+      if(isNaN(dayNum)) continue;
+      if(prevDayInBlock !== null && dayNum < prevDayInBlock) monthIdx = Math.min(monthIdx+1, block.months.length-1);
+      prevDayInBlock = dayNum;
+      const monthNum = block.months[monthIdx];
+
+      if(prevMonth !== null && monthNum < prevMonth) year += 1; // rollover anno — mai verificato dal vivo
+      prevMonth = monthNum;
+
+      const text = getCellVal(ws, mainRow, cc);
+      const bg = getCellBg(ws, mainRow, cc);
+      const fill = bg.type==='rgb' ? bg.hex : (bg.type==='unresolved' ? 'UNRESOLVED' : 'NONE');
+
+      sequence.push({
+        date: new Date(year, monthNum-1, dayNum),
+        text, fill,
+        classification: classifyFerieDay(text, fill)
+      });
+    }
+  }
+
+  if(sequence.length === 0) return {ok:false, reason:'mainuser_not_found_anywhere'};
+
+  sequence.sort((a,b)=>a.date-b.date);
+
+  const horizonEnd = new Date(today);
+  horizonEnd.setDate(horizonEnd.getDate() + FF_MAX_HORIZON_WEEKS*7);
+  // Orizzonte reale = intersezione tra "oggi→+10 settimane" e ciò che è
+  // effettivamente presente in ATTUALE. Un orizzonte più corto (es. 8
+  // settimane) NON è un errore: è la disponibilità reale del cartellone.
+  const windowSeq = sequence.filter(d => d.date >= today && d.date <= horizonEnd);
+
+  return {
+    ok: true,
+    sequence: windowSeq,
+    diag: {
+      blocksTotal: blocks.length,
+      mainUserMissingBlocks,
+      orizzonteReale: windowSeq.length ? {da: windowSeq[0].date, a: windowSeq[windowSeq.length-1].date} : null
+    }
+  };
+}
+
+// ─── Ricerca pattern (§5 spec) ───────────────────────────────────────────────
+// Un INDETERMINATO DENTRO la struttura minima necessaria a riconoscere un
+// pattern annulla quella candidatura. Un INDETERMINATO oltre il bordo del
+// blocco riconosciuto blocca solo l'espansione da quel punto in poi (vedi
+// simulatePatternToFerie) — decisioni confermate esplicitamente.
+// Esclusioni esplicite da §5: RR|L|RR, RR|L|R, R|L|RR non vengono mai
+// generate (non sono nella lista dei pattern cercati sotto).
+function findRestBlockPatterns(sequence, minAdvanceDays){
+  const today = new Date(); today.setHours(0,0,0,0);
+  const minDate = new Date(today); minDate.setDate(minDate.getDate()+minAdvanceDays);
+  const candidates = [];
+
+  // RR | LL | RR
+  for(let i=0; i+5 < sequence.length; i++){
+    const w = sequence.slice(i,i+6);
+    if(w[0].date < minDate) continue;
+    if(ffIsRestLike(w[0]) && ffIsRestLike(w[1]) && ffIsWork(w[2]) && ffIsWork(w[3]) && ffIsRestLike(w[4]) && ffIsRestLike(w[5])){
+      candidates.push({tipo:'RR-LL-RR', workIdx:[i+2,i+3], seqStart:i, seqEnd:i+5});
+    }
+  }
+  // RR | LLL | RR (mai un blocco centrale LLLL: solo esattamente 3 L)
+  for(let i=0; i+6 < sequence.length; i++){
+    const w = sequence.slice(i,i+7);
+    if(w[0].date < minDate) continue;
+    if(ffIsRestLike(w[0]) && ffIsRestLike(w[1]) && ffIsWork(w[2]) && ffIsWork(w[3]) && ffIsWork(w[4]) && ffIsRestLike(w[5]) && ffIsRestLike(w[6])){
+      candidates.push({tipo:'RR-LLL-RR', workIdx:[i+2,i+3,i+4], seqStart:i, seqEnd:i+6});
+    }
+  }
+  // L | RR | L — si considera SOLO la L più a destra (§5)
+  for(let i=0; i+3 < sequence.length; i++){
+    const w = sequence.slice(i,i+4);
+    if(w[0].date < minDate) continue;
+    if(ffIsWork(w[0]) && ffIsRestLike(w[1]) && ffIsRestLike(w[2]) && ffIsWork(w[3])){
+      candidates.push({tipo:'L-RR-L', workIdx:[i+3], seqStart:i, seqEnd:i+3});
+    }
+  }
+  return candidates;
+}
+
+// ─── Simulazione L→F + espansione al vero blocco consecutivo (§4, §6) ──────
+function simulatePatternToFerie(candidate, sequence){
+  const opportunities = [];
+  const variants = [];
+  if(candidate.tipo === 'RR-LL-RR'){
+    variants.push(candidate.workIdx.slice());  // FF: entrambe
+    variants.push([candidate.workIdx[0]]);      // una sola F, lato sinistro
+    variants.push([candidate.workIdx[1]]);      // una sola F, lato destro
+  } else {
+    variants.push(candidate.workIdx.slice());
+  }
+
+  for(const ferieIdx of variants){
+    if(ferieIdx.length > FF_MAX_FERIE_COST) continue;
+    const isFreeOrFerie = (idx) => ferieIdx.includes(idx) || ffIsRestLike(sequence[idx]);
+    let blockStart = Math.min(...ferieIdx), blockEnd = Math.max(...ferieIdx);
+    while(blockStart-1 >= 0 && isFreeOrFerie(blockStart-1)) blockStart--;
+    while(blockEnd+1 < sequence.length && isFreeOrFerie(blockEnd+1)) blockEnd++;
+    // Espansione oltre il pattern riconosciuto: un INDETERMINATO qui ferma
+    // solo l'espansione da quel punto, non annulla l'opportunità già trovata.
+    while(blockStart-1 >= 0 && ffIsRestLike(sequence[blockStart-1])) blockStart--;
+    while(blockEnd+1 < sequence.length && ffIsRestLike(sequence[blockEnd+1])) blockEnd++;
+
+    const blocco = sequence.slice(blockStart, blockEnd+1);
+    const costo = ferieIdx.length;
+    const guadagno = blocco.length;
+
+    opportunities.push({
+      tipo: candidate.tipo,
+      originKey: candidate.tipo+'|'+candidate.seqStart, // identifica il candidato di origine (§ analisi provenienza) — mai usato per il ranking, solo per il raggruppamento
+      dataInizio: blocco[0].date,
+      dataFine: blocco[blocco.length-1].date,
+      giorniFerieRichiesti: ferieIdx.map(i=>sequence[i].date),
+      sequenzaVisiva: blocco.map(d => {
+        const idxInSeq = sequence.indexOf(d);
+        if(ferieIdx.includes(idxInSeq)) return 'F';
+        if(d.classification.cls === 'GIA_LIBERO') return d.classification.blue ? 'R🔵' : 'R';
+        return 'L';
+      }),
+      costoFerie: costo,
+      guadagnoNetto: guadagno,
+      motivazione: `${costo} ${costo===1?'giorno di ferie':'giorni di ferie'} → ${guadagno} giorni consecutivi liberi`
+    });
+  }
+  return opportunities;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ─── 🗓 FERIE FINDER — Apprendimento dalle stelle (5° giro) ─────────────────
+// PROTOCOLLO NUOVE INFORMAZIONI EXCEL: non applicabile in questo giro —
+// nessun nuovo codice/fill/comportamento del cartellone è emerso durante
+// l'implementazione. Solo ranking, storage e UI.
+//
+// Storage NUOVO e SEPARATO ('tm_ferie_learning_v1') — mai le chiavi del
+// motore congelato (tm_datekey_v2, tm_main_user_v1), mai una struttura
+// protetta. Il voto NON è mai associato a una data specifica: la "firma"
+// di un'opportunità è puramente strutturale (tipo di pattern + costo ferie
+// + giorni liberi totali) — esattamente "il tipo/struttura", mai "la
+// singola data", come da decisione confermata.
+// ═══════════════════════════════════════════════════════════════════════════
+const FF_LEARNING_STORAGE_KEY = 'tm_ferie_learning_v1';
+
+function loadFerieLearning(){
+  try{
+    const raw = localStorage.getItem(FF_LEARNING_STORAGE_KEY);
+    if(!raw) return {votes:[], impressions:{}};
+    const parsed = JSON.parse(raw);
+    return {
+      votes: Array.isArray(parsed.votes) ? parsed.votes : [],
+      impressions: (parsed.impressions && typeof parsed.impressions==='object') ? parsed.impressions : {}
+    };
+  }catch(e){
+    return {votes:[], impressions:{}};
+  }
+}
+function saveFerieLearning(data){
+  try{ localStorage.setItem(FF_LEARNING_STORAGE_KEY, JSON.stringify(data)); }
+  catch(e){ /* storage non disponibile: apprendimento non persistito in questa sessione, nessun blocco funzionale */ }
+}
+
+// Firma strutturale: tipo di pattern + costo ferie + giorni liberi totali +
+// sequenza visiva (usata solo dal calcolo di similarità qui sotto, mai
+// dalla chiave di identità esatta). Mai una data, mai un riferimento al
+// giorno specifico. I voti salvati prima di questa modifica non hanno
+// sequenzaVisiva: il calcolo di similarità lo gestisce come caso neutro
+// (vedi ferieSequenceSimilarity), quindi restano pienamente compatibili.
+function ferieOpportunitySignature(o){
+  return {tipo:o.tipo, costoFerie:o.costoFerie, guadagnoNetto:o.guadagnoNetto, sequenzaVisiva:(o.sequenzaVisiva||[]).slice()};
+}
+function ferieSignatureKey(sig){
+  return sig.tipo+'|'+sig.costoFerie+'|'+sig.guadagnoNetto;
+}
+// Identificativo della SINGOLA opportunità (mai usato per il learning/
+// similarità, solo per sapere quale card specifica mostrare come votata).
+// Usa le componenti locali della data, non toISOString(), per evitare uno
+// spostamento di un giorno dovuto alla conversione UTC in fusi orari
+// diversi da UTC. seqStart/originKey non è utilizzabile qui: dipende da
+// "oggi" al momento della scansione e cambia da un giorno all'altro anche
+// per la stessa identica opportunità — dataInizio/dataFine sono invece
+// stabili nel tempo.
+function ferieInstanceKey(o){
+  const fmt = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  return fmt(o.dataInizio)+'_'+fmt(o.dataFine);
+}
+
+// Media pesata per recency: il voto più recente pesa di più ("la
+// valutazione più recente prevale"), senza scartare lo storico ("le
+// preferenze esplicite dell'anno corrente devono essere mediate con lo
+// storico") — un'unica formula soddisfa entrambe le decisioni insieme.
+function ferieWeightedAverage(votes){
+  if(votes.length===0) return null;
+  const sorted = votes.slice().sort((a,b)=>a.ts-b.ts);
+  let wSum=0, wTot=0;
+  sorted.forEach((v,i)=>{
+    const w = Math.pow(1.6, i); // il più recente (indice più alto) pesa di più
+    wSum += v.rating*w; wTot += w;
+  });
+  return wSum/wTot;
+}
+
+function registerFerieImpression(sigKey){
+  const data = loadFerieLearning();
+  data.impressions[sigKey] = (data.impressions[sigKey]||0) + 1;
+  saveFerieLearning(data);
+}
+
+function rateFerieOpportunity(o, rating){
+  const sig = ferieOpportunitySignature(o);
+  const instanceKey = ferieInstanceKey(o);
+  const data = loadFerieLearning();
+  data.votes.push({sig, instanceKey, rating, ts: Date.now()});
+  saveFerieLearning(data);
+}
+
+// Rimuove tutti i voti per una firma esatta — rende la preferenza appresa
+// "modificabile" anche in blocco dal pannello preferenze, non solo voto per voto.
+function clearFerieVotesForSignature(sigKey){
+  const data = loadFerieLearning();
+  data.votes = data.votes.filter(v => ferieSignatureKey(v.sig) !== sigKey);
+  saveFerieLearning(data);
+}
+
+// ─── Similarità strutturale tra due opportunità (mai la data) ──────────────
+// Cinque fattori con peso decrescente, come da specifica:
+//   A) stesso tipo/pattern            — peso massimo
+//   B) stesso costo ferie (esatto)    — peso alto
+//   C) guadagno netto uguale/vicino   — peso medio-alto
+//   D) sequenza visiva simile         — peso medio
+//   E) costo ferie vicino (non esatto)— peso secondario
+// Risultato in [0,1]: 1.00 identica, 0.75-0.99 molto simile,
+// 0.50-0.74 moderatamente simile, 0.25-0.49 poco simile, 0 incompatibile.
+const FF_SIM_WEIGHTS = {tipo:0.35, costoEsatto:0.20, guadagnoVicino:0.20, sequenza:0.15, costoVicino:0.10};
+const FF_SIM_GUADAGNO_SCALE = 4; // oltre 4gg di differenza, contributo di C azzerato
+const FF_SIM_COSTO_SCALE = 3;    // oltre 3 ferie di differenza, contributo di E azzerato
+
+// Confronto sulla sequenza: profilo per conteggio R/F/L (il marcatore 🔵
+// non cambia il conteggio, è solo un dettaglio visivo). Se manca la
+// sequenza in uno dei due lati (voti salvati prima di questa modifica),
+// il confronto resta NEUTRO (0.5) — mai penalizzante per i voti storici.
+function ferieSequenceProfile(seqVisiva){
+  let r=0,f=0,l=0;
+  (seqVisiva||[]).forEach(s=>{
+    const base = String(s).replace('🔵','');
+    if(base==='R') r++; else if(base==='F') f++; else if(base==='L') l++;
+  });
+  return {r,f,l,tot:(seqVisiva||[]).length};
+}
+function ferieSequenceSimilarity(seqA, seqB){
+  if(!seqA || !seqB || seqA.length===0 || seqB.length===0) return 0.5;
+  const pa = ferieSequenceProfile(seqA), pb = ferieSequenceProfile(seqB);
+  const maxLen = Math.max(pa.tot, pb.tot, 1);
+  const diff = Math.abs(pa.r-pb.r)+Math.abs(pa.f-pb.f)+Math.abs(pa.l-pb.l);
+  return Math.max(0, 1 - diff/(2*maxLen));
+}
+
+function ferieStructuralSimilarity(sigA, oB){
+  const simTipo = (sigA.tipo === oB.tipo) ? 1 : 0;
+  const simCostoEsatto = (sigA.costoFerie === oB.costoFerie) ? 1 : 0;
+  const simGuadagno = Math.max(0, 1 - Math.abs(sigA.guadagnoNetto - oB.guadagnoNetto)/FF_SIM_GUADAGNO_SCALE);
+  const simCostoVicino = Math.max(0, 1 - Math.abs(sigA.costoFerie - oB.costoFerie)/FF_SIM_COSTO_SCALE);
+
+  // Retrocompatibilità voti storici (pre-V24, senza sequenzaVisiva): il
+  // campo mancante è trattato come "non disponibile", non come "sequenza
+  // moderatamente simile" — non si stima più un valore neutro 0,5 che
+  // abbasserebbe artificialmente il totale. Il peso del fattore sequenza
+  // (0,15) si ridistribuisce proporzionalmente sui quattro fattori
+  // rimanenti, così un voto storico identico su tipo/costo/guadagno torna
+  // a similarità 1,00 — mai penalizzato per l'assenza di un campo che non
+  // esisteva al momento del salvataggio. Un voto storico NON identico
+  // resta comunque correttamente sotto 1,00, perché la ridistribuzione
+  // riscala solo l'informazione realmente disponibile, non la inventa.
+  const sequenzaDisponibile =
+    Array.isArray(sigA.sequenzaVisiva) && sigA.sequenzaVisiva.length > 0 &&
+    Array.isArray(oB.sequenzaVisiva) && oB.sequenzaVisiva.length > 0;
+
+  if(sequenzaDisponibile){
+    const simSequenza = ferieSequenceSimilarity(sigA.sequenzaVisiva, oB.sequenzaVisiva);
+    const total =
+      FF_SIM_WEIGHTS.tipo*simTipo +
+      FF_SIM_WEIGHTS.costoEsatto*simCostoEsatto +
+      FF_SIM_WEIGHTS.guadagnoVicino*simGuadagno +
+      FF_SIM_WEIGHTS.sequenza*simSequenza +
+      FF_SIM_WEIGHTS.costoVicino*simCostoVicino;
+    return Math.min(1, Math.max(0, total));
+  } else {
+    const pesoResiduo = FF_SIM_WEIGHTS.tipo + FF_SIM_WEIGHTS.costoEsatto + FF_SIM_WEIGHTS.guadagnoVicino + FF_SIM_WEIGHTS.costoVicino; // 0.85
+    const total =
+      (FF_SIM_WEIGHTS.tipo*simTipo +
+       FF_SIM_WEIGHTS.costoEsatto*simCostoEsatto +
+       FF_SIM_WEIGHTS.guadagnoVicino*simGuadagno +
+       FF_SIM_WEIGHTS.costoVicino*simCostoVicino) / pesoResiduo;
+    return Math.min(1, Math.max(0, total));
+  }
+}
+function ferieSimilarityLabel(sim){
+  if(sim >= 0.999) return 'identica';
+  if(sim >= 0.75) return 'molto simile';
+  if(sim >= 0.50) return 'moderatamente simile';
+  if(sim >= 0.25) return 'poco simile';
+  return 'incompatibile';
+}
+
+// Bonus/malus in giorni-equivalenti: OGNI voto salvato contribuisce in
+// proporzione alla sua similarità strutturale con l'opportunità corrente
+// (mai limitato alla sola firma identica) e al proprio peso di recency
+// (il voto più recente pesa di più, stesso schema già in uso). Un voto
+// strutturalmente incompatibile (similarità 0) non contribuisce affatto.
+// Con similarità=1, il bonus raggiunge il suo massimo per quel voto:
+// ⭐→-1,50 · ⭐⭐→+0,75 · ⭐⭐⭐→+1,50 (Schema Z, approvato esplicitamente:
+// normalizzazione asimmetrica, ⭐⭐ ha un effetto reale e intermedio,
+// non più equidistante/neutro come nel giro precedente).
+const FF_LEARNING_BONUS_MAX = 1.5; // giorni-equivalenti, a similarità=1 — riportato al valore della Strategia 2 originale, non più 3
+const FF_SILENCE_PENALTY_DAYS = -0.3; // invariato dal giro precedente
+
+function ferieNormalizeRating(rating){
+  if(rating === 1) return -1;
+  if(rating === 2) return 0.5;
+  if(rating === 3) return 1;
+  return 0;
+}
+
+function getFerieLearnedInfo(o, learningData){
+  // Stella mostrata nella card: SOLO da un voto sulla STESSA istanza
+  // (stesso intervallo di date), mai dedotta dalla sola firma strutturale
+  // — due opportunità diverse con la stessa firma (tipo|costo|guadagno)
+  // non devono mai mostrare la stessa stella solo perché "sembrano
+  // uguali". I voti storici privi di instanceKey non fanno mai comparire
+  // una stella automaticamente (non è dimostrabile che siano la stessa
+  // istanza), ma restano pienamente validi per il bonus di ranking qui
+  // sotto, che continua a leggere solo `sig`.
+  const instanceKey = ferieInstanceKey(o);
+  const instanceVotes = learningData.votes.filter(v => v.instanceKey === instanceKey);
+  const currentRating = instanceVotes.length ? instanceVotes[instanceVotes.length-1].rating : null;
+
+  const exactKey = ferieSignatureKey(ferieOpportunitySignature(o));
+
+  // Bonus di ranking: aggregazione pesata su TUTTI i voti salvati, non solo
+  // quelli a firma identica. Ogni voto contribuisce con
+  // (similarità^FF_SIM_DECAY_EXPONENT × normalizzazione) — GIÀ ridotto
+  // dalla similarità elevata a potenza — e questi contributi vengono poi
+  // mediati per recency (peso 1.6^indice). La similarità scala l'ampiezza
+  // del contributo, la recency decide quanto ciascun contributo già
+  // scalato pesa nella media finale: le due cose non vanno confuse nello
+  // stesso divisore, altrimenti con un solo voto la divisione annulla
+  // l'effetto della similarità (bug corretto durante i test del giro
+  // precedente). L'esponente alto (Formula A, k=30, approvata
+  // esplicitamente) fa sì che solo le corrispondenze quasi esatte
+  // (similarità ≳0,95) mantengano un effetto sostanziale: una struttura
+  // simile ma non identica (es. 0,939, un solo giorno di differenza) non
+  // riceve più quasi lo stesso bonus della corrispondenza esatta — evita
+  // che un voto forte su A si trasferisca quasi integralmente a un
+  // concorrente B strutturalmente vicino nello stesso confronto.
+  const FF_SIM_DECAY_EXPONENT = 30;
+  const sortedVotes = learningData.votes.slice().sort((a,b)=>a.ts-b.ts);
+  let weightedContribSum = 0, weightTotal = 0;
+  const contributions = [];
+  sortedVotes.forEach((v, idx) => {
+    const sim = ferieStructuralSimilarity(v.sig, o);
+    if(sim <= 0.001) return; // strutture incompatibili: nessun contributo
+    const recencyWeight = Math.pow(1.6, idx);
+    const scaledContribution = Math.pow(sim, FF_SIM_DECAY_EXPONENT) * ferieNormalizeRating(v.rating); // in [-1,+1], ridotto dalla similarità^30
+    weightedContribSum += recencyWeight * scaledContribution;
+    weightTotal += recencyWeight;
+    contributions.push({rating:v.rating, similarity:sim});
+  });
+
+  let bonus = 0;
+  if(weightTotal > 0){
+    const avgScaledContribution = weightedContribSum / weightTotal; // in [-1,+1]
+    bonus = FF_LEARNING_BONUS_MAX * avgScaledContribution;
+  }
+
+  const impressions = learningData.impressions[exactKey] || 0;
+  const silencePenalty = (contributions.length===0 && impressions >= 5) ? FF_SILENCE_PENALTY_DAYS : 0;
+
+  let topContribution = null;
+  contributions.forEach(c => { if(!topContribution || c.similarity > topContribution.similarity) topContribution = c; });
+
+  return {
+    sigKey: exactKey,
+    bonus,
+    silencePenalty,
+    contributionsCount: contributions.length,
+    topContribution,
+    currentRating
+  };
+}
+
+// ─── Deduplica, raggruppamento per origine e ranking (§7, §8) ───────────────
+// dedupeFerieOpportunities: rimuove solo i duplicati ESATTI (stesso
+// intervallo, stesso costo) generati da candidati diversi che convergono
+// sullo stesso risultato.
+// groupAndSelectBestOpportunities: raggruppa SOLO le opportunità che
+// condividono lo stesso candidato di origine (originKey = tipo+seqStart,
+// propagato da simulatePatternToFerie) — cioè solo le varianti generate
+// dalla STESSA finestra di pattern (es. FF / F-sinistra / F-destra dello
+// stesso RR-LL-RR). Due opportunità nate da candidati diversi non vengono
+// MAI raggruppate, anche se i loro blocchi liberi finali si toccano o si
+// sovrappongono nel calendario — la sovrapposizione di date non è più il
+// criterio di appartenenza al gruppo (correzione rispetto al giro
+// precedente, dove un'opportunità a basso costo poteva essere assorbita
+// erroneamente da una più cara solo perché adiacente nel tempo).
+// rankFerieOpportunities: criterio oggettivo di base INVARIATO (costo↑,
+// poi guadagno↓) come principio dominante — il punteggio appreso dalle
+// stelle entra come criterio intermedio (tra costo e guadagno), mai al
+// posto del principio "costo contenuto + continuità".
+function dedupeFerieOpportunities(list){
+  const seen = new Map();
+  for(const o of list){
+    const key = o.dataInizio.getTime()+'|'+o.dataFine.getTime()+'|'+o.costoFerie;
+    if(!seen.has(key)) seen.set(key, o);
+  }
+  return Array.from(seen.values());
+}
+function groupAndSelectBestOpportunities(list){
+  const groups = new Map();
+  for(const o of list){
+    const key = o.originKey;
+    if(!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(o);
+  }
+  const result = [];
+  for(const groupItems of groups.values()){
+    let best = groupItems[0];
+    for(const o of groupItems){
+      if(o.guadagnoNetto > best.guadagnoNetto) best = o;
+      else if(o.guadagnoNetto === best.guadagnoNetto && o.costoFerie < best.costoFerie) best = o;
+      else if(o.guadagnoNetto === best.guadagnoNetto && o.costoFerie === best.costoFerie && o.dataInizio < best.dataInizio) best = o;
+    }
+    result.push(best);
+  }
+  return result;
+}
+function rankFerieOpportunities(list, learningData){
+  const withLearn = list.map(o => Object.assign({}, o, {_learn: getFerieLearnedInfo(o, learningData)}));
+  return withLearn.sort((a,b) => {
+    if(a.costoFerie !== b.costoFerie) return a.costoFerie - b.costoFerie;
+    const aScore = a.guadagnoNetto + a._learn.bonus + a._learn.silencePenalty;
+    const bScore = b.guadagnoNetto + b._learn.bonus + b._learn.silencePenalty;
+    if(Math.abs(aScore-bScore) > 0.001) return bScore - aScore;
+    return a.dataInizio - b.dataInizio;
+  }).slice(0,10);
+}
+
+// ─── Orchestrazione + UI (pannello indipendente, mai switchTab()/renderActiveTab()) ──
+const FERIE_ERROR_MESSAGES = {
+  file_unreadable: 'Il cartellone catturato non è leggibile.',
+  no_sheet: 'Il cartellone non contiene un foglio "attuale".',
+  empty_sheet: 'Il foglio "attuale" risulta vuoto.',
+  no_blocks_found: 'Nessun blocco settimanale riconosciuto nel foglio.',
+  mainuser_ambiguous: 'Il Main user compare più di una volta in uno stesso blocco: dato ambiguo, nessuna scelta automatica.',
+  mainuser_not_found_anywhere: 'Il Main user non è stato trovato in nessun blocco del cartellone disponibile.'
+};
+
+// ─── Integrazione come 4° tab reale (non un tab "finto"): switchTab() e
+// renderActiveTab() restano byte-per-byte invariate. Quando si clicca il
+// tab "ferie", il listener ORIGINALE e non modificato (registrato da
+// switchTab() più sotto nel file) chiama comunque switchTab('ferie'), che
+// a sua volta chiama la renderActiveTab() protetta — la quale, non
+// riconoscendo 'ferie' tra le sue tre condizioni, nasconde correttamente
+// da sola tutte e tre le view del motore. Questo listener qui è SEPARATO
+// e AGGIUNTIVO (più listener sullo stesso evento coesistono senza
+// conflitti): si occupa solo della parte che renderActiveTab() non può
+// conoscere, cioè mostrare/nascondere #view-ferie. ─────────────────────────
+document.querySelectorAll('#tabs .tab').forEach(function(el){
+  el.addEventListener('click', function(){
+    const isFerie = el.dataset.tab === 'ferie';
+    const view = document.getElementById('view-ferie');
+    if(view) view.style.display = isFerie ? '' : 'none';
+    if(isFerie) renderFerieFinderPanel();
+  });
+});
+
+function renderFerieFinderPanel(){
+  const panel = document.getElementById('view-ferie');
+  if(!panel) return;
+  // Solo allineamento testuale con Colleghi/Audit: nessuna modifica a
+  // ferieFinderBuffer/ferieFinderFileName né al listener condiviso.
+  const fileLabel = ferieFinderFileName
+    ? ('✅ Cartellone in uso: <strong>'+ferieFinderFileName+'</strong> (dall\'importazione principale)')
+    : 'Nessun cartellone disponibile — importa un cartellone con "📂 Importa XLSX" in alto: viene usato automaticamente anche qui.';
+  panel.innerHTML = `
+    <div class="compare-meta">
+      <strong>🗓 Ferie Finder — v0.3, 5° giro (valutazioni ⭐ e apprendimento)</strong><br>
+      Individua giorni lavorativi trasformabili in ferie per allungare un periodo di riposo. Nessuna scrittura sul cartellone: è sempre e solo una simulazione. L'app propone, tu decidi.
+    </div>
+    <div style="font-size:12px;color:var(--text2);margin-bottom:10px">${fileLabel}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px">
+      <label style="font-size:12px;color:var(--text2)">Anticipo minimo (giorni):</label>
+      <input id="ferie-advance-input" type="number" min="0" value="${FF_MIN_ADVANCE_DAYS_DEFAULT}" style="width:70px;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font-size:13px">
+      <button class="btn sm" onclick="runFerieFinder()">Cerca opportunità</button>
+      <button class="btn sec sm" onclick="toggleFerieLearningPanel()">🧠 Preferenze imparate</button>
+    </div>
+    <div id="ferie-learning-panel" style="display:none;margin-bottom:14px"></div>
+    <div id="ferie-result"></div>
+  `;
+}
+
+function runFerieFinder(){
+  const box = document.getElementById('ferie-result');
+  if(!box) return;
+  const mainUser = getMainUser();
+  if(!mainUser){ box.innerHTML = '<div class="banner err">⚠️ Main user non configurato.</div>'; return; }
+  if(!ferieFinderBuffer){ box.innerHTML = '<div class="banner err">⚠️ Nessun cartellone ancora disponibile — importa un cartellone con "Importa XLSX" in alto.</div>'; return; }
+
+  const advInput = document.getElementById('ferie-advance-input');
+  const minAdvance = advInput ? (parseInt(advInput.value,10) || 0) : FF_MIN_ADVANCE_DAYS_DEFAULT;
+
+  const scan = scanMainUserScheduleRange(ferieFinderBuffer, mainUser);
+  if(!scan.ok){
+    box.innerHTML = '<div class="banner err">⚠️ '+(FERIE_ERROR_MESSAGES[scan.reason] || 'Impossibile analizzare il cartellone.')+'</div>';
+    return;
+  }
+
+  const candidates = findRestBlockPatterns(scan.sequence, minAdvance);
+  let allOpportunities = [];
+  for(const c of candidates) allOpportunities = allOpportunities.concat(simulatePatternToFerie(c, scan.sequence));
+  allOpportunities = dedupeFerieOpportunities(allOpportunities);
+  allOpportunities = groupAndSelectBestOpportunities(allOpportunities);
+
+  const learningData = loadFerieLearning();
+  const ranked = rankFerieOpportunities(allOpportunities, learningData);
+
+  // Impressione registrata solo qui (una ricerca reale avviata dall'utente),
+  // mai nei re-render leggeri dopo un click su una stella.
+  ranked.forEach(o => registerFerieImpression(o._learn.sigKey));
+
+  lastFerieScan = scan;
+  renderFerieResults(ranked, scan);
+}
+
+// ─── Helper di formattazione per la nuova UI compatta (2° giro) ────────────
+const IT_MONTHS_LONG = ['GENNAIO','FEBBRAIO','MARZO','APRILE','MAGGIO','GIUGNO','LUGLIO','AGOSTO','SETTEMBRE','OTTOBRE','NOVEMBRE','DICEMBRE'];
+
+function formatOpportunityDateRange(start, end){
+  const sameMonth = start.getMonth()===end.getMonth() && start.getFullYear()===end.getFullYear();
+  if(sameMonth){
+    return `${start.getDate()} → ${end.getDate()} ${IT_MONTHS_LONG[end.getMonth()]}`;
+  }
+  return `${start.getDate()} ${IT_MONTHS_LONG[start.getMonth()].slice(0,3)} → ${end.getDate()} ${IT_MONTHS_LONG[end.getMonth()].slice(0,3)}`;
+}
+
+// Raggruppa simboli consecutivi identici (es. ['R','R','F','F','R','R'] →
+// "RR · FF · RR"), preservando il marcatore 🔵 come indicatore separato del
+// gruppo invece che ripetuto su ogni carattere.
+function compactSequence(seqArray){
+  const groups = [];
+  for(const raw of seqArray){
+    const blue = raw.includes('🔵');
+    const base = raw.replace('🔵','');
+    const last = groups[groups.length-1];
+    if(last && last.base===base){
+      last.count++;
+      if(blue) last.blue = true;
+    } else {
+      groups.push({base, count:1, blue});
+    }
+  }
+  return groups.map(g => g.base.repeat(g.count) + (g.blue?'🔵':'')).join(' · ');
+}
+
+// Stella cliccabile, mostrata direttamente nella card compatta (mai dentro
+// il collapse dei dettagli). Nessuna stella inventata: se currentRating è
+// null (nessun voto esatto su questa firma), le tre stelle sono vuote —
+// non un placeholder "già scelto", solo lo stato "non ancora valutata".
+function renderStarPicker(idx, currentRating){
+  let html = '<div class="ferie-stars">';
+  for(let s=1; s<=3; s++){
+    const filled = currentRating && s<=currentRating;
+    html += `<span class="ferie-star" onclick="setFerieOpportunityRating(${idx},${s})">${filled?'⭐':'☆'}</span>`;
+  }
+  html += '</div>';
+  return html;
+}
+
+// Click su una stella: registra il voto (per firma strutturale, mai per
+// data), poi aggiorna SOLO le informazioni apprese delle opportunità già
+// mostrate (senza rilanciare la scansione/ricerca) per un feedback visivo
+// immediato. L'ordine della lista non viene ricalcolato qui — il nuovo
+// voto influenzerà il ranking dalla prossima ricerca in poi ("influenza
+// future proposte"), evitando che la card appena votata salti di posizione
+// sotto il dito di chi sta ancora interagendo.
+function setFerieOpportunityRating(idx, rating){
+  const o = lastRenderedFerieOpportunities[idx];
+  if(!o) return;
+  rateFerieOpportunity(o, rating);
+  const learningData = loadFerieLearning();
+  lastRenderedFerieOpportunities.forEach(opp => { opp._learn = getFerieLearnedInfo(opp, learningData); });
+  renderFerieResults(lastRenderedFerieOpportunities, lastFerieScan);
+}
+
+// Testo dichiarativo per i dettagli: se una o più valutazioni precedenti
+// hanno influenzato il punteggio di questa proposta (per similarità
+// strutturale, mai per data), lo dichiara esplicitamente con il
+// contributo principale e il bonus numerico risultante.
+function ferieLearningDetailLine(learn){
+  if(!learn) return '';
+  if(learn.contributionsCount === 0){
+    if(learn.silencePenalty < 0) return '<div><strong>Apprendimento:</strong> mostrata più volte senza mai un voto: leggera penalità applicata alla posizione in classifica.</div>';
+    return '<div><strong>Apprendimento:</strong> nessuna valutazione precedente ha influenzato questa proposta.</div>';
+  }
+  const top = learn.topContribution;
+  const stelle = '⭐'.repeat(top.rating);
+  const label = ferieSimilarityLabel(top.similarity);
+  let text = `valutazione ${stelle} su struttura ${label}`;
+  if(learn.contributionsCount > 1) text += ` (combinata con altre ${learn.contributionsCount-1} valutazion${learn.contributionsCount-1===1?'e':'i'} simili)`;
+  const segno = learn.bonus >= 0 ? '+' : '';
+  text += `; bonus ${segno}${learn.bonus.toFixed(2)} giorni-equivalenti`;
+  return `<div><strong>Apprendimento:</strong> ${text}.</div>`;
+}
+
+// ─── Pannello preferenze imparate: visualizzabile e modificabile ───────────
+function toggleFerieLearningPanel(){
+  const el = document.getElementById('ferie-learning-panel');
+  if(!el) return;
+  const show = el.style.display === 'none';
+  el.style.display = show ? '' : 'none';
+  if(show) renderFerieLearningPanel();
+}
+function renderFerieLearningPanel(){
+  const el = document.getElementById('ferie-learning-panel');
+  if(!el) return;
+  const data = loadFerieLearning();
+  const bySig = new Map();
+  data.votes.forEach(v => {
+    const key = ferieSignatureKey(v.sig);
+    if(!bySig.has(key)) bySig.set(key, {sig:v.sig, votes:[]});
+    bySig.get(key).votes.push(v);
+  });
+  if(bySig.size === 0){
+    el.innerHTML = `<div class="empty" style="padding:10px 0"><div class="empty-icon">🧠</div>Nessuna valutazione ancora registrata. Vota qualche proposta per iniziare ad allenare le preferenze.</div>`;
+    return;
+  }
+  let html = `<div style="font-size:12px;color:var(--text2);margin-bottom:8px">Preferenze imparate dalle tue valutazioni (per tipo/struttura di opportunità, mai per data):</div>`;
+  Array.from(bySig.values()).forEach(entry => {
+    const avg = ferieWeightedAverage(entry.votes);
+    const key = ferieSignatureKey(entry.sig);
+    html += `
+    <div class="coord-item" style="cursor:default;flex-direction:column;align-items:flex-start;gap:4px">
+      <div style="font-weight:700;font-size:13px">${entry.sig.tipo} · ${entry.sig.costoFerie} ferie → ${entry.sig.guadagnoNetto} giorni liberi</div>
+      <div style="font-size:12px;color:var(--text2)">${'⭐'.repeat(Math.round(avg))} media ${avg.toFixed(1)} · ${entry.votes.length} valutazion${entry.votes.length===1?'e':'i'}</div>
+      <button class="btn sec sm" onclick="clearFerieVotesForSignature('${key}');renderFerieLearningPanel();">Cancella questa preferenza</button>
+    </div>`;
+  });
+  el.innerHTML = html;
+}
+
+function renderFerieResults(ranked, scan){
+  lastRenderedFerieOpportunities = ranked;
+  const box = document.getElementById('ferie-result');
+  if(!box) return;
+  const diagLine = scan.diag && scan.diag.orizzonteReale
+    ? `Orizzonte reale analizzato: ${scan.diag.orizzonteReale.da.toLocaleDateString('it-IT')} → ${scan.diag.orizzonteReale.a.toLocaleDateString('it-IT')} (tetto nominale ${FF_MAX_HORIZON_WEEKS} settimane; se il cartellone ne offre meno non è un errore, è la disponibilità reale).`
+    : 'Nessuna data disponibile nell\'orizzonte richiesto.';
+  let html = `<div class="compare-meta">${diagLine}</div>`;
+  if(ranked.length === 0){
+    html += `<div class="empty"><div class="empty-icon">🗓️</div>Nessuna opportunità trovata con i pattern riconosciuti in questo orizzonte.</div>`;
+  } else {
+    html += `<div class="section-title">Opportunità <span class="badge colore">${ranked.length}</span></div>`;
+    html += `<div class="ferie-card-list">`;
+    ranked.forEach((o,idx)=>{
+      const dRangeCompact = formatOpportunityDateRange(o.dataInizio, o.dataFine);
+      const dIn = o.dataInizio.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'});
+      const dFi = o.dataFine.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric'});
+      const ferieDates = o.giorniFerieRichiesti.map(d=>d.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'})).join(', ');
+      const seqCompact = compactSequence(o.sequenzaVisiva);
+      const guadagnoAggiuntivo = o.guadagnoNetto - o.costoFerie;
+      const costoLabel = `${o.costoFerie} ${o.costoFerie===1?'ferie':'ferie'} → ${o.guadagnoNetto} giorni liberi`;
+      const learn = o._learn || {currentRating:null};
+      html += `
+      <div class="ferie-card">
+        <div class="ferie-card-title">#${idx+1} — ${dRangeCompact}</div>
+        ${renderStarPicker(idx, learn.currentRating)}
+        <div class="ferie-card-sub">${costoLabel}</div>
+        <div class="ferie-card-seq">${seqCompact}</div>
+        <div class="ferie-card-gain">${guadagnoAggiuntivo} ${guadagnoAggiuntivo===1?'giorno libero aggiuntivo':'giorni liberi aggiuntivi'}</div>
+        <details class="collapsible">
+          <summary>Dettagli</summary>
+          <div class="details-body">
+            <div><strong>Date esatte:</strong> ${dIn} → ${dFi}</div>
+            <div><strong>Ferie da chiedere:</strong> ${ferieDates}</div>
+            <div><strong>Sequenza completa:</strong> ${o.sequenzaVisiva.join(' ')}</div>
+            <div><strong>Costo ferie:</strong> ${o.costoFerie}</div>
+            <div><strong>Giorni consecutivi liberi:</strong> ${o.guadagnoNetto}</div>
+            <div><strong>Motivazione:</strong> ${o.motivazione}</div>
+            ${ferieLearningDetailLine(o._learn)}
+          </div>
+        </details>
+      </div>`;
+    });
+    html += `</div>`;
+  }
+  box.innerHTML = html;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ─── 🕵️ AUDIT STORICO (V29 — prima implementazione) ─────────────────────────
+// Quarto strato completamente indipendente. Richiama SOLO (mai modifica)
+// getCellVal(), getCellBg(), parseMonthLabel(), IT_MONTHS, CELLS_TO_RIGHT,
+// getMainUser() (solo come default), saveSnaps() (solo in
+// auditImportFullBackup, mai modificata). NON chiama né modifica
+// parseXlsxByDate()/diffSnapshots()/importSnapshot()/handleXlsx()/
+// scanEmployeeDirectory(). Non condivide stato con nessuno degli altri tre
+// strati. Non usa switchTab()/renderActiveTab() (funzioni protette): il
+// pannello ha un proprio toggle indipendente, stesso schema già validato
+// per il Ferie Finder.
+//
+// PRINCIPIO CHIAVE (mai violato): gli snapshot esistenti in state.snaps
+// sono TUTTI letture del foglio "attuale" (parseXlsxByDate() non legge mai
+// altro). Nessuno di essi può essere attribuito con certezza a un foglio
+// storico archiviato — vengono quindi SEMPRE esclusi dall'Audit, mai
+// rietichettati o inferiti. Le "fotografie" dell'Audit sono un tipo di
+// dato completamente nuovo (state.auditSnaps), popolato solo da
+// acquisizioni esplicite di fogli storici realmente denominati come tali.
+// ═══════════════════════════════════════════════════════════════════════════
+
+const AUDIT_STORAGE_KEY = 'tm_audit_snaps_v1';
+function loadAuditSnaps(){
+  try{
+    const raw = localStorage.getItem(AUDIT_STORAGE_KEY);
+    state.auditSnaps = raw ? JSON.parse(raw) : [];
+  }catch(e){ state.auditSnaps = []; }
+}
+function saveAuditSnaps(){
+  try{
+    localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(state.auditSnaps));
+  }catch(e){
+    showToast('⚠️ localStorage pieno o non disponibile (dati Audit)','warn');
+  }
+}
+
+let auditFile = null;
+let auditRecognizedSheets = [];
+let auditUnrecognizedSheets = [];
+let auditSelectedSheet = null;
+let auditSelectedEmpName = '';
+
+function handleAuditFile(input){
+  const file = input.files[0];
+  if(!file) return;
+  input.value = '';
+  const reader = new FileReader();
+  reader.onload = function(e){
+    try{
+      const buffer = new Uint8Array(e.target.result);
+      const listing = auditListSheets(buffer);
+      if(!listing.ok){
+        showToast('❌ File non leggibile per l\'Audit', 'err');
+        return;
+      }
+      auditFile = {fileName: file.name, buffer, loadedAt: new Date().toISOString()};
+      auditRecognizedSheets = listing.recognized;
+      auditUnrecognizedSheets = listing.unrecognized;
+      auditSelectedSheet = null;
+      if(!auditSelectedEmpName){
+        const mu = getMainUser();
+        if(mu) auditSelectedEmpName = mu;
+      }
+      showToast('🕵️ Cartellone caricato per l\'Audit: '+file.name);
+      renderAuditPanel();
+    }catch(err){
+      showToast('❌ File non leggibile: '+err.message, 'err');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function auditRecognizeSheetPeriod(sheetName){
+  if(!sheetName) return null;
+  const upper = String(sheetName).trim().toUpperCase();
+  if(upper === 'ATTUALE') return null;
+  const tokens = upper.split(/[\/\-\s]+/).filter(Boolean);
+  let month = null, year = null, monthMatches = 0, yearMatches = 0;
+  tokens.forEach(tok => {
+    const m = IT_MONTHS[tok.slice(0,3)];
+    if(m != null){ month = m; monthMatches++; }
+    if(/^\d{2}$/.test(tok)){ year = 2000 + parseInt(tok,10); yearMatches++; }
+    else if(/^\d{4}$/.test(tok)){
+      const y = parseInt(tok,10);
+      if(y >= 2000 && y <= 2099){ year = y; yearMatches++; }
+    }
+  });
+  if(monthMatches === 1 && yearMatches === 1) return {month, year};
+  return null;
+}
+
+function auditListSheets(buffer){
+  let wb;
+  try{ wb = XLSX.read(buffer, {type:'array'}); }
+  catch(e){ return {ok:false, reason:'file_unreadable'}; }
+  if(!wb || !Array.isArray(wb.SheetNames) || wb.SheetNames.length===0) return {ok:false, reason:'file_unreadable'};
+  const recognized = [], unrecognized = [];
+  wb.SheetNames.forEach(name => {
+    if(name.trim().toUpperCase() === 'ATTUALE') return;
+    const period = auditRecognizeSheetPeriod(name);
+    if(period) recognized.push({sheetName:name, month:period.month, year:period.year});
+    else unrecognized.push(name);
+  });
+  return {ok:true, recognized, unrecognized};
+}
+
+function auditScanHistoricalSheet(buffer, sheetName, empName){
+  let wb;
+  try{ wb = XLSX.read(buffer, {type:'array', cellStyles:true, raw:false}); }
+  catch(e){ return {ok:false, reason:'file_unreadable'}; }
+  if(!wb || !Array.isArray(wb.SheetNames) || wb.SheetNames.length===0) return {ok:false, reason:'file_unreadable'};
+  const targetSheetName = wb.SheetNames.find(n => n === sheetName)
+    || wb.SheetNames.find(n => n.trim().toUpperCase() === String(sheetName).trim().toUpperCase());
+  if(!targetSheetName) return {ok:false, reason:'sheet_not_found'};
+  const ws = wb.Sheets[targetSheetName];
+  if(!ws || !ws['!ref']) return {ok:false, reason:'empty_sheet'};
+  const range = XLSX.utils.decode_range(ws['!ref']);
+
+  const empUpper = String(empName).trim().toUpperCase();
+  if(!empUpper) return {ok:false, reason:'no_empname'};
+  const empBoundaryRe = new RegExp('(^|\\s)' + empUpper.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + '(\\s|$)');
+
+  const bucket = {};
+  let anchorsFound = 0;
+
+  for(let r = range.s.r; r <= range.e.r; r++){
+    for(let c = range.s.c; c <= range.e.c; c++){
+      const raw = getCellVal(ws, r, c).toUpperCase().trim();
+      if(!raw) continue;
+      const stripped = raw.replace(/^(FC|INT|N\d[ÙU]?|N\d|[0-9]+)\s+/,'').trim();
+      const isMatch = stripped === empUpper || raw === empUpper || empBoundaryRe.test(raw);
+      if(!isMatch) continue;
+      anchorsFound++;
+
+      const monthLabelRaw = getCellVal(ws, 2, c);
+      const months = parseMonthLabel(monthLabelRaw);
+
+      let monthIdx = 0, prevDay = null;
+      for(let off=1; off<=CELLS_TO_RIGHT; off++){
+        const cc = c + off;
+        if(cc > range.e.c) break;
+        const ref3raw = getCellVal(ws, 2, cc).trim();
+        const dayNum = parseInt(ref3raw, 10);
+        if(isNaN(dayNum) || !months){ prevDay = isNaN(dayNum) ? prevDay : dayNum; continue; }
+        if(prevDay !== null && dayNum < prevDay) monthIdx = Math.min(monthIdx+1, months.length-1);
+        prevDay = dayNum;
+        const month = months[monthIdx];
+        const key = String(month).padStart(2,'0')+'-'+String(dayNum).padStart(2,'0');
+        const bg = getCellBg(ws, r, cc);
+        const hexVal = bg.type==='rgb' ? bg.hex : (bg.type==='unresolved' ? 'UNRESOLVED' : 'NONE');
+        const text = getCellVal(ws, r, cc);
+        const addr = XLSX.utils.encode_cell({r, c:cc});
+        const rec = {key, coord:addr, color:hexVal, text};
+        (bucket[key] = bucket[key] || []).push(rec);
+      }
+    }
+  }
+
+  if(anchorsFound === 0) return {ok:false, reason:'employee_not_found'};
+
+  const entries = {}, ambiguous = {};
+  for(const key in bucket){
+    const arr = bucket[key];
+    if(arr.length === 1) entries[key] = arr[0];
+    else ambiguous[key] = arr;
+  }
+  return {ok:true, entries, ambiguous};
+}
+
+const AUDIT_ERROR_MESSAGES = {
+  file_unreadable: 'Il cartellone non è leggibile.',
+  sheet_not_found: 'Il foglio storico scelto non è più presente in questo file.',
+  empty_sheet: 'Il foglio storico risulta vuoto.',
+  employee_not_found: 'Dipendente non trovato in questo foglio storico.',
+  employee_ambiguous: 'Il dipendente compare più di una volta in questo foglio: dato ambiguo, nessuna scelta automatica.',
+  no_empname: 'Nessun dipendente indicato.'
+};
+
+// ─── V32 — filtro giorni di confine, identità snapshot, sweep multi-mese ───
+// auditScanHistoricalSheet() resta invariata: continua a produrre il dato
+// grezzo (tutti i 7 giorni del blocco, confine incluso). Il filtro sotto è
+// uno step composto SOPRA il risultato grezzo, mai una riscrittura dello
+// scan. Applicato nell'unico stesso punto sia dal percorso manuale
+// (auditAcquireSnapshot) sia dallo sweep automatico (auditRunFullSweep):
+// un foglio contribuisce all'Audit solo con i giorni del proprio mese
+// nominale (quello riconosciuto da auditRecognizeSheetPeriod sul nome
+// del foglio). I giorni del mese adiacente presenti nel blocco di confine
+// (es. 30/03 e 31/03 dentro "APRILE 26") vengono scartati qui, non dopo.
+function auditFilterEntriesToNominalMonth(scan, nominalMonth){
+  if(!scan.ok) return scan;
+  const monthPrefix = String(nominalMonth).padStart(2,'0')+'-';
+  const entries = {}, ambiguous = {}, excluded = [];
+  for(const key in scan.entries){
+    if(key.indexOf(monthPrefix) === 0) entries[key] = scan.entries[key];
+    else excluded.push(key);
+  }
+  for(const key in scan.ambiguous){
+    if(key.indexOf(monthPrefix) === 0) ambiguous[key] = scan.ambiguous[key];
+    else excluded.push(key);
+  }
+  return {ok:true, entries, ambiguous, excluded};
+}
+
+// Criterio di identità tra due snapshot (già filtrati sul mese nominale),
+// approvato in fase di progettazione: confronta struttura (stesso insieme
+// di chiavi), stato entries/ambiguous di ciascuna chiave (una chiave che
+// passa da univoca ad ambigua, o viceversa, è sempre una differenza), e per
+// ciascuna chiave testo+colore — mai coord (la posizione fisica della
+// cella non è informazione di turno). Per le chiavi ambigue il confronto è
+// sul multiset {testo,colore} delle occorrenze, non sul loro ordine.
+function auditSnapshotsEquivalent(prevEntries, prevAmbiguous, newEntries, newAmbiguous){
+  const prevKeys = Object.keys(prevEntries).concat(Object.keys(prevAmbiguous));
+  const newKeys = Object.keys(newEntries).concat(Object.keys(newAmbiguous));
+  if(prevKeys.length !== newKeys.length) return false;
+  const newKeySet = new Set(newKeys);
+  for(const k of prevKeys){ if(!newKeySet.has(k)) return false; }
+
+  for(const k of prevKeys){
+    const prevIsAmb = Object.prototype.hasOwnProperty.call(prevAmbiguous, k);
+    const newIsAmb = Object.prototype.hasOwnProperty.call(newAmbiguous, k);
+    if(prevIsAmb !== newIsAmb) return false;
+    if(!prevIsAmb){
+      const p = prevEntries[k], c = newEntries[k];
+      if(p.text !== c.text || p.color !== c.color) return false;
+    } else {
+      const pArr = prevAmbiguous[k].map(r => JSON.stringify([r.text, r.color])).sort();
+      const cArr = newAmbiguous[k].map(r => JSON.stringify([r.text, r.color])).sort();
+      if(pArr.length !== cArr.length) return false;
+      for(let i=0;i<pArr.length;i++){ if(pArr[i]!==cArr[i]) return false; }
+    }
+  }
+  return true;
+}
+
+// Rappresentazione neutra del colore per il resoconto (V32, decisione 3):
+// nessuna semantica "0000FF=ferie confermate" — solo stato tecnico
+// descritto in modo leggibile, con eventuale pallino colorato.
+function auditDescribeColorState(hexOrNoneOrUnresolved){
+  if(hexOrNoneOrUnresolved === 'NONE') return {label:'nessun colore applicato', swatch:null};
+  if(hexOrNoneOrUnresolved === 'UNRESOLVED') return {label:'colore non determinabile dal file', swatch:null};
+  return {label:'colore applicato', swatch:'#'+hexOrNoneOrUnresolved};
+}
+
+// Sweep multi-mese: dopo un unico ingest, riconosce tutti i fogli storici
+// (auditListSheets, invariata) e per ciascuno scandisce (auditScanHistoricalSheet,
+// invariata), filtra sul mese nominale, confronta con l'ultima fotografia
+// dello stesso dipendente/mese (auditFindPeriodSnapshots + auditSnapshotsEquivalent),
+// e salva solo se davvero diverso (auditPushSnapshot, invariata — opzione A:
+// save/render per-periodo durante lo sweep, nessuna ottimizzazione introdotta).
+function auditRunFullSweep(empName){
+  if(!auditFile) return {ok:false, reason:'no_file'};
+  const empTrim = String(empName||'').trim();
+  if(!empTrim) return {ok:false, reason:'no_empname'};
+  const listing = auditListSheets(auditFile.buffer);
+  if(!listing.ok) return {ok:false, reason:listing.reason};
+
+  // auditPushSnapshot() (byte-identica) legge auditSelectedSheet come
+  // variabile globale, non come parametro — nel percorso manuale è già
+  // impostata dalla UI. Qui la impostiamo transitoriamente per ciascun
+  // periodo prima di ogni chiamata, e la ripristiniamo al valore originale
+  // a fine sweep: lo sweep automatico non deve alterare la selezione
+  // visibile nel pannello manuale.
+  const auditSelectedSheetBackup = auditSelectedSheet;
+  const results = [];
+  listing.recognized.forEach(sheet => {
+    const rawScan = auditScanHistoricalSheet(auditFile.buffer, sheet.sheetName, empTrim);
+    if(!rawScan.ok){
+      results.push({month:sheet.month, year:sheet.year, sheetName:sheet.sheetName, stato:'NON_ATTRIBUIBILE', motivo: AUDIT_ERROR_MESSAGES[rawScan.reason]||'Acquisizione non riuscita'});
+      return;
+    }
+    const scan = auditFilterEntriesToNominalMonth(rawScan, sheet.month);
+    const existing = auditFindPeriodSnapshots(empTrim, sheet.month, sheet.year);
+    if(existing.length === 0){
+      auditSelectedSheet = sheet;
+      auditPushSnapshot(scan, empTrim);
+      results.push({month:sheet.month, year:sheet.year, sheetName:sheet.sheetName, stato:'PRIMA_OSSERVAZIONE', excluded:scan.excluded});
+      return;
+    }
+    const last = existing[existing.length-1];
+    const identical = auditSnapshotsEquivalent(last.entries, last.ambiguous, scan.entries, scan.ambiguous);
+    if(identical){
+      results.push({month:sheet.month, year:sheet.year, sheetName:sheet.sheetName, stato:'INVARIATO', excluded:scan.excluded});
+    } else {
+      auditSelectedSheet = sheet;
+      auditPushSnapshot(scan, empTrim);
+      const cambiamenti = auditCompareConsecutiveSnapshots(last, {entries:scan.entries, ambiguous:scan.ambiguous});
+      results.push({month:sheet.month, year:sheet.year, sheetName:sheet.sheetName, stato:'MODIFICATO', cambiamenti, excluded:scan.excluded});
+    }
+  });
+  auditSelectedSheet = auditSelectedSheetBackup;
+  results.sort((a,b) => (b.year - a.year) || (b.month - a.month));
+  return {ok:true, empName:empTrim, results};
+}
+
+function auditAcquireSnapshot(){
+  if(!auditFile){ showToast('❌ Carica prima un cartellone per l\'Audit', 'err'); return; }
+  if(!auditSelectedSheet){ showToast('❌ Scegli prima un periodo', 'err'); return; }
+  const empName = (auditSelectedEmpName||'').trim();
+  if(!empName){ showToast('❌ Indica il dipendente da controllare', 'err'); return; }
+
+  const rawScan = auditScanHistoricalSheet(auditFile.buffer, auditSelectedSheet.sheetName, empName);
+  if(!rawScan.ok){
+    showToast('❌ '+(AUDIT_ERROR_MESSAGES[rawScan.reason]||'Acquisizione non riuscita'), 'err');
+    return;
+  }
+  // V32: filtro giorni di confine applicato qui — stesso punto e stessa
+  // funzione (auditFilterEntriesToNominalMonth) usati da auditRunFullSweep,
+  // per un'unica definizione coerente del contenuto di una fotografia.
+  const scan = auditFilterEntriesToNominalMonth(rawScan, auditSelectedSheet.month);
+
+  const existing = auditFindPeriodSnapshots(empName, auditSelectedSheet.month, auditSelectedSheet.year);
+  if(existing.length > 0){
+    const last = existing[existing.length-1];
+    // V32: criterio di identità unico (auditSnapshotsEquivalent, esclude
+    // coord) al posto del confronto diretto JSON.stringify di V31.
+    const identical = auditSnapshotsEquivalent(last.entries, last.ambiguous, scan.entries, scan.ambiguous);
+    if(identical){
+      showConfirmModal('Questa fotografia è identica all\'ultima già acquisita ('+formatDateShort(last.tsImported)+'). Vuoi salvarla comunque?', function(){
+        auditPushSnapshot(scan, empName);
+      });
+      return;
+    }
+  }
+  auditPushSnapshot(scan, empName);
+}
+function auditPushSnapshot(scan, empName){
+  const snap = {
+    id: Date.now()+'_'+Math.random().toString(36).slice(2,8),
+    tsImported: new Date().toISOString(),
+    empName,
+    fileName: auditFile.fileName,
+    sheetUsed: auditSelectedSheet.sheetName,
+    sheetPeriod: {month: auditSelectedSheet.month, year: auditSelectedSheet.year},
+    entries: scan.entries,
+    ambiguous: scan.ambiguous,
+    entryCount: Object.keys(scan.entries).length,
+    ambiguousCount: Object.keys(scan.ambiguous).length
+  };
+  state.auditSnaps.push(snap);
+  saveAuditSnaps();
+  showToast('📸 Fotografia acquisita: '+snap.sheetUsed);
+  renderAuditPanel();
+}
+
+function auditFindPeriodSnapshots(empName, month, year){
+  const empUpper = String(empName).trim().toUpperCase();
+  return state.auditSnaps
+    .filter(s => s.empName && s.empName.trim().toUpperCase()===empUpper && s.sheetPeriod && s.sheetPeriod.month===month && s.sheetPeriod.year===year)
+    .sort((a,b) => new Date(a.tsImported) - new Date(b.tsImported));
+}
+
+function auditCompareConsecutiveSnapshots(prevSnap, currSnap){
+  const changes = [];
+  const prevAllKeys = new Set([...Object.keys(prevSnap.entries), ...Object.keys(prevSnap.ambiguous)]);
+  const currAllKeys = new Set([...Object.keys(currSnap.entries), ...Object.keys(currSnap.ambiguous)]);
+  const common = [...prevAllKeys].filter(k => currAllKeys.has(k));
+
+  for(const key of common){
+    const prevAmb = prevSnap.ambiguous[key];
+    const currAmb = currSnap.ambiguous[key];
+    if(prevAmb || currAmb){
+      changes.push({key, tipo:'AMBIGUA', prima:prevAmb||prevSnap.entries[key], dopo:currAmb||currSnap.entries[key]});
+      continue;
+    }
+    const p = prevSnap.entries[key], c = currSnap.entries[key];
+    if(p.color !== c.color || p.text !== c.text){
+      changes.push({key, tipo:'MODIFICA', prima:{testo:p.text, colore:p.color}, dopo:{testo:c.text, colore:c.color}});
+    }
+  }
+  return changes;
+}
+
+function auditRunForPeriod(empName, month, year){
+  const snaps = auditFindPeriodSnapshots(empName, month, year);
+  if(snaps.length === 0) return {ok:true, versioniUsate:0, confronti:[], snaps:[]};
+  if(snaps.length === 1) return {ok:true, versioniUsate:1, confronti:[], snaps, singolaVersione:true};
+  const confronti = [];
+  for(let i=1;i<snaps.length;i++){
+    const cambiamenti = auditCompareConsecutiveSnapshots(snaps[i-1], snaps[i]);
+    if(cambiamenti.length>0){
+      confronti.push({daTs:snaps[i-1].tsImported, aTs:snaps[i].tsImported, cambiamenti});
+    }
+  }
+  return {ok:true, versioniUsate:snaps.length, confronti, snaps};
+}
+
+function auditCountUnattributableEngineSnapshots(empName, month, year){
+  const empUpper = String(empName).trim().toUpperCase();
+  const monthPrefix = String(month).padStart(2,'0')+'-';
+  return state.snaps.filter(s => {
+    if(!s.empName || s.empName.trim().toUpperCase()!==empUpper) return false;
+    const keys = Object.keys(s.entries||{}).concat(Object.keys(s.ambiguous||{}));
+    return keys.some(k => k.startsWith(monthPrefix));
+  }).length;
+}
+
+function auditClearData(){
+  showConfirmModal('Eliminare tutte le fotografie Audit? Lo storico normale (tab Storico) non viene toccato. L\'azione non è reversibile.', function(){
+    state.auditSnaps = [];
+    saveAuditSnaps();
+    renderAuditPanel();
+    showToast('🗑 Dati Audit eliminati');
+  });
+}
+
+function auditExportFullBackup(){
+  const data = JSON.stringify({version:2, format:'datekey+audit', snaps: state.snaps, auditSnaps: state.auditSnaps}, null, 2);
+  try{
+    const blob = new Blob([data], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'turnimonitor_backup_completo.json';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('💾 Backup completo esportato');
+  }catch(e){
+    showToast('❌ Esportazione backup non riuscita: '+e.message, 'err');
+  }
+}
+function auditImportFullBackup(input){
+  const file = input.files[0];
+  if(!file) return;
+  input.value = '';
+  const reader = new FileReader();
+  reader.onload = function(e){
+    try{
+      const obj = JSON.parse(e.target.result);
+      if(!obj || !Array.isArray(obj.snaps)) throw new Error('Struttura non valida: manca "snaps"');
+      state.snaps = obj.snaps;
+      saveSnaps();
+      state.auditSnaps = Array.isArray(obj.auditSnaps) ? obj.auditSnaps : [];
+      saveAuditSnaps();
+      renderActiveTab();
+      renderAuditPanel();
+      showToast('⬆ Backup completo ripristinato');
+    }catch(err){
+      showToast('❌ Backup non valido: '+err.message, 'err');
+    }
+  };
+  reader.readAsText(file);
+}
+
+document.querySelectorAll('#tabs .tab').forEach(function(el){
+  el.addEventListener('click', function(){
+    const isAudit = el.dataset.tab === 'audit';
+    const view = document.getElementById('view-audit');
+    if(view) view.style.display = isAudit ? '' : 'none';
+    if(isAudit) renderAuditPanel();
+  });
+});
+
+// V32 — resoconto cronologico multi-mese. Vista aggiuntiva: non sostituisce
+// renderAuditPanel(), che resta il pannello a periodo singolo di V31.
+function renderAuditFullReport(sweep){
+  const box = document.getElementById('audit-sweep-result');
+  if(!box) return;
+  if(!sweep.ok){
+    box.innerHTML = `<div class="banner err">⚠️ ${AUDIT_ERROR_MESSAGES[sweep.reason]||'Analisi non riuscita.'}</div>`;
+    return;
+  }
+  const MESI_IT = ['','Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
+  const STATO_ICON = {MODIFICATO:'✏️', INVARIATO:'✅', PRIMA_OSSERVAZIONE:'🆕', NON_ATTRIBUIBILE:'⚠️'};
+  const STATO_LABEL = {MODIFICATO:'Modificato', INVARIATO:'Invariato', PRIMA_OSSERVAZIONE:'Prima osservazione', NON_ATTRIBUIBILE:'Dati non attribuibili'};
+
+  let html = `<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+    <div class="compare-meta"><strong>🗓 Resoconto — ${sweep.empName}</strong></div>`;
+
+  sweep.results.forEach(r => {
+    const lastDay = new Date(r.year, r.month, 0).getDate();
+    const mm = String(r.month).padStart(2,'0');
+    const periodoAnalizzato = `01/${mm}/${r.year} → ${String(lastDay).padStart(2,'0')}/${mm}/${r.year}`;
+    html += `<div style="margin:10px 0;padding:10px;background:var(--surface2);border-radius:8px">
+      <div><strong>${MESI_IT[r.month]} ${r.year}</strong> — ${STATO_ICON[r.stato]} ${STATO_LABEL[r.stato]}</div>
+      <div style="font-size:12px;color:var(--text2);margin:4px 0">Periodo analizzato: ${periodoAnalizzato}</div>`;
+    if(r.stato === 'NON_ATTRIBUIBILE'){
+      html += `<div style="font-size:12px;color:var(--text2)">${r.motivo}</div>`;
+    }
+    if(r.stato === 'MODIFICATO' && r.cambiamenti && r.cambiamenti.length>0){
+      r.cambiamenti.forEach(ch => {
+        if(ch.tipo === 'AMBIGUA'){
+          html += `<div style="font-size:12px;color:var(--text2)">${keyToDisplay(ch.key)}: dato ambiguo (il dipendente compare più volte in questo blocco)</div>`;
+        } else {
+          const prima = auditDescribeColorState(ch.prima.colore);
+          const dopo = auditDescribeColorState(ch.dopo.colore);
+          html += `<div style="font-size:12px;color:var(--text2)">${keyToDisplay(ch.key)}: "${ch.prima.testo||'(vuoto)'}" (${prima.label}) → "${ch.dopo.testo||'(vuoto)'}" (${dopo.label})</div>`;
+        }
+      });
+    }
+    if(r.excluded && r.excluded.length>0){
+      html += `<details class="collapsible" style="margin-top:6px"><summary style="font-size:12px">${r.excluded.length} date escluse perché appartengono ai mesi confinanti</summary>
+        <div class="details-body" style="font-size:12px;color:var(--text2)">
+          <div style="margin-bottom:6px">Queste date non hanno influito sulla classificazione di ${MESI_IT[r.month].toLowerCase()}.</div>
+          ${r.excluded.map(keyToDisplay).join(', ')}
+        </div></details>`;
+    }
+    html += `</div>`;
+  });
+
+  html += `</div>`;
+  box.innerHTML = html;
+}
+
+function auditRunFullSweepAndRender(){
+  const empName = (auditSelectedEmpName||'').trim();
+  if(!auditFile){ showToast('❌ Carica prima un cartellone per l\'Audit', 'err'); return; }
+  if(!empName){ showToast('❌ Indica il dipendente da controllare', 'err'); return; }
+  const sweep = auditRunFullSweep(empName);
+  renderAuditFullReport(sweep);
+  if(sweep.ok) showToast('🗓 Analisi completata: '+sweep.results.length+' periodi');
+}
+
+function renderAuditPanel(){
+  const panel = document.getElementById('view-audit');
+  if(!panel) return;
+
+  // Solo etichetta/testo: nessuna modifica ad auditFile, auditListSheets(),
+  // handleAuditFile() o al listener condiviso.
+  const fileStatusHtml = auditFile
+    ? `<span style="font-size:12px;color:var(--text2)">✅ Cartellone in uso: <strong>${auditFile.fileName}</strong> (dall'importazione principale)</span>`
+    : `<span style="font-size:12px;color:var(--text2)">Nessun cartellone disponibile — importa un cartellone con "📂 Importa XLSX" in alto: viene usato automaticamente anche qui.</span>`;
+
+  let periodOptionsHtml = '<option value="">— scegli —</option>';
+  auditRecognizedSheets.forEach((s,i) => {
+    const sel = (auditSelectedSheet && auditSelectedSheet.sheetName===s.sheetName) ? 'selected' : '';
+    periodOptionsHtml += `<option value="${i}" ${sel}>${s.sheetName}</option>`;
+  });
+
+  let periodCountHtml = '';
+  let acquireBtnHtml = '';
+  let compareBtnHtml = '';
+
+  if(auditSelectedSheet && auditSelectedEmpName){
+    const existing = auditFindPeriodSnapshots(auditSelectedEmpName, auditSelectedSheet.month, auditSelectedSheet.year);
+    const n = existing.length;
+    periodCountHtml = `<div style="font-size:12px;color:var(--text2);margin:6px 0">📸 ${n} fotograf${n===1?'ia':'ie'} già acquisit${n===1?'a':'e'} per ${auditSelectedSheet.sheetName} / ${auditSelectedEmpName}</div>`;
+    if(n>=2){
+      compareBtnHtml = `<button class="btn sec sm" onclick="renderAuditComparisonResult()">🔍 Confronta versioni</button>`;
+    }
+  }
+  if(auditFile && auditSelectedSheet && auditSelectedEmpName){
+    acquireBtnHtml = `<button class="btn sm" onclick="auditAcquireSnapshot()">📸 Acquisisci foto di questo cartellone</button>`;
+  }
+
+  let unrecognizedHtml = '';
+  if(auditUnrecognizedSheets.length>0){
+    unrecognizedHtml = `
+      <details class="collapsible" style="margin-top:10px">
+        <summary>⚠️ Fogli non riconosciuti in questo file (${auditUnrecognizedSheets.length})</summary>
+        <div class="details-body">${auditUnrecognizedSheets.map(n=>`<div>${n}</div>`).join('')}</div>
+      </details>`;
+  }
+
+  panel.innerHTML = `
+    <div class="compare-meta">
+      <strong>🕵️ Audit storico</strong><br>
+      Verifica se un foglio mensile archiviato è stato modificato dopo l'archiviazione. Nessuna scansione automatica: solo su tua richiesta esplicita.
+    </div>
+    <div style="margin:10px 0">
+      ${fileStatusHtml}
+    </div>
+    <div style="margin-bottom:10px">
+      <button class="btn sec sm" onclick="document.getElementById('audit-file-input').click()">📂 Usa un file diverso solo per l'Audit</button>
+      <input id="audit-file-input" type="file" accept=".xls,.xlsx" style="display:none" onchange="handleAuditFile(this)">
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px">
+      <label style="font-size:12px;color:var(--text2)">Periodo da controllare:</label>
+      <select id="audit-period-select" ${!auditFile?'disabled':''} onchange="auditOnPeriodChange(this.value)" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font-size:13px">
+        ${periodOptionsHtml}
+      </select>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px">
+      <label style="font-size:12px;color:var(--text2)">Dipendente:</label>
+      <input id="audit-empname-input" type="text" value="${auditSelectedEmpName||''}" onchange="auditOnEmpNameChange(this.value)" placeholder="Nome dipendente" style="background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:6px 8px;border-radius:6px;font-size:13px">
+    </div>
+    ${periodCountHtml}
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px">
+      ${acquireBtnHtml}
+      ${compareBtnHtml}
+    </div>
+    <div id="audit-result"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px">
+      <button class="btn sec sm" ${(!auditFile||!auditSelectedEmpName)?'disabled':''} onclick="auditRunFullSweepAndRender()">🗓 Analizza tutti i mesi</button>
+    </div>
+    <div id="audit-sweep-result"></div>
+    ${unrecognizedHtml}
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:16px;padding-top:12px;border-top:1px solid var(--border)">
+      <button class="btn sec sm" onclick="auditClearData()">🗑 Elimina solo i dati Audit</button>
+      <button class="btn sec sm" onclick="auditExportFullBackup()">💾 Backup completo</button>
+      <button class="btn sec sm" onclick="document.getElementById('audit-backup-input').click()">⬆ Ripristina backup completo</button>
+      <input id="audit-backup-input" type="file" accept=".json" style="display:none" onchange="auditImportFullBackup(this)">
+    </div>
+  `;
+}
+
+function auditOnPeriodChange(idx){
+  const i = parseInt(idx,10);
+  auditSelectedSheet = (isNaN(i) || !auditRecognizedSheets[i]) ? null : auditRecognizedSheets[i];
+  renderAuditPanel();
+}
+function auditOnEmpNameChange(val){
+  auditSelectedEmpName = (val||'').trim();
+  renderAuditPanel();
+}
+
+function renderAuditComparisonResult(){
+  const box = document.getElementById('audit-result');
+  if(!box || !auditSelectedSheet || !auditSelectedEmpName) return;
+  const run = auditRunForPeriod(auditSelectedEmpName, auditSelectedSheet.month, auditSelectedSheet.year);
+  const unattributable = auditCountUnattributableEngineSnapshots(auditSelectedEmpName, auditSelectedSheet.month, auditSelectedSheet.year);
+
+  let html = '';
+  if(run.versioniUsate===0){
+    html = `<div class="empty"><div class="empty-icon">🕵️</div>Nessuna fotografia ancora acquisita per ${auditSelectedSheet.sheetName} / ${auditSelectedEmpName}.</div>`;
+  } else if(run.versioniUsate===1){
+    html = `<div class="banner err">⚠️ Solo una fotografia acquisita per questo periodo: nessun confronto possibile ancora.</div>`;
+  } else if(run.confronti.length===0){
+    html = `<div class="compare-meta">Audit su ${run.versioniUsate} fotografie. Nessuna modifica rilevata tra le versioni acquisite.</div>`;
+  } else {
+    html = `<div class="compare-meta">Audit su ${run.versioniUsate} fotografie. ${run.confronti.length} passaggio${run.confronti.length===1?'':'i'} con modifiche rilevate.</div>`;
+    run.confronti.forEach(conf => {
+      html += `<div class="coord-item" style="cursor:default;flex-direction:column;align-items:flex-start;gap:4px">
+        <div style="font-weight:700">Modifica rilevata tra ${formatDateShort(conf.daTs)} e ${formatDateShort(conf.aTs)}</div>`;
+      conf.cambiamenti.forEach(ch => {
+        if(ch.tipo==='AMBIGUA'){
+          html += `<div style="font-size:12px;color:var(--text2)">${keyToDisplay(ch.key)}: dato ambiguo (più valori sovrapposti) — verifica manuale consigliata</div>`;
+        } else {
+          html += `<div style="font-size:12px;color:var(--text2)">${keyToDisplay(ch.key)}: "${ch.prima.testo||'(vuoto)'}"/${ch.prima.colore} → "${ch.dopo.testo||'(vuoto)'}"/${ch.dopo.colore}</div>`;
+        }
+      });
+      html += `</div>`;
+    });
+  }
+
+  if(unattributable>0){
+    html += `<div class="compare-meta" style="margin-top:10px">ℹ️ ${unattributable} snapshot di ATTUALE (storico normale) contengono date di questo periodo, ma non sono attribuibili con certezza al foglio storico "${auditSelectedSheet.sheetName}": esclusi dall'Audit.</div>`;
+  }
+
+  box.innerHTML = html;
+}
+
+// ─── COLOR UTILS ─────────────────────────────────────────────────────────────
+// Nessuna interpretazione del colore: solo normalizzazione a hex confrontabile.
+function normalizeHex(val){
+  if(!val) return null;
+  if(typeof val === 'number'){
+    let hex = (val & 0xFFFFFF).toString(16).padStart(6,'0').toUpperCase();
+    return hex;
+  }
+  if(typeof val !== 'string') return null;
+  let v = val.trim().replace(/^#/,'').toUpperCase();
+  if(v.length === 8) v = v.slice(2); // strip alpha
+  if(v.length === 3) v = v[0]+v[0]+v[1]+v[1]+v[2]+v[2];
+  if(v.length !== 6) return null;
+  if(!/^[0-9A-F]{6}$/.test(v)) return null;
+  return v;
+}
+
+// Ritorna {type:'rgb', hex} | {type:'unresolved'} | {type:'none'}
+// 'unresolved' = riempimento a tema/palette indicizzata non risolvibile
+// in RGB da SheetJS: mai trattato come bianco di default (eviterebbe un
+// falso "nessuna variazione"). 'none' = nessun riempimento impostato.
+function getCellBg(ws, r, c){
+  const addr = XLSX.utils.encode_cell({r,c});
+  const cell = ws[addr];
+  if(!cell) return {type:'none'};
+  try{
+    const s = cell.s;
+    if(!s) return {type:'none'};
+    const fill = s.fgColor || s.bgColor || (s.fill && (s.fill.fgColor||s.fill.bgColor));
+    if(!fill) return {type:'none'};
+    if(fill.rgb){
+      const hex = normalizeHex(fill.rgb);
+      return hex ? {type:'rgb', hex} : {type:'unresolved'};
+    }
+    if(fill.theme != null || fill.indexed != null) return {type:'unresolved'};
+    return {type:'none'};
+  }catch(e){
+    return {type:'unresolved'};
+  }
+}
+
+function getCellVal(ws, r, c){
+  const addr = XLSX.utils.encode_cell({r,c});
+  const cell = ws[addr];
+  if(!cell) return '';
+  return cell.v != null ? String(cell.v).trim() : (cell.w ? String(cell.w).trim() : '');
+}
+
+// ─── PARSER DATA ─────────────────────────────────────────────────────────────
+// Interpreta il testo mese di un blocco settimanale, es. "LUGLIO" -> [7],
+// "GIU/LUG" -> [6,7] (blocco che attraversa un cambio mese). Ritorna null
+// se non riconosce nessun mese (testo mancante/inatteso): in quel caso il
+// blocco NON viene usato per costruire chiavi, per evitare date inventate.
+function parseMonthLabel(raw){
+  if(!raw) return null;
+  const parts = String(raw).toUpperCase().split(/[\/\-\s]+/).filter(Boolean);
+  const months = [];
+  for(const p of parts){
+    const m = IT_MONTHS[p.slice(0,3)];
+    if(m != null) months.push(m);
+  }
+  return months.length ? months : null;
+}
+
+// ─── PARSER: chiave-data + record completo ───────────────────────────────────
+// Trova ogni occorrenza del cognome nel foglio (un blocco settimanale per
+// occorrenza). Per ciascuna, legge il testo mese in riga 3 nella STESSA
+// colonna del nome (es. "GIU/LUG"), poi cammina sulle 7 colonne-giorno a
+// destra leggendo il numero (riga 3 assoluta) e usa il rollover numerico
+// (numero che diminuisce rispetto al precedente) per capire quando il
+// blocco passa al mese successivo — non ci si fida ciecamente del testo
+// abbreviato. La chiave finale è MM-DD, senza anno.
+// Se la stessa chiave viene prodotta più volte per lo stesso dipendente
+// nello stesso file, NESSUNA scelta automatica: la chiave finisce in
+// "ambiguous" con tutte le occorrenze, esclusa dal confronto diretto.
+function parseXlsxByDate(buffer, empName){
+  const diag = {
+    sheetUsed: null,
+    availableSheets: [],
+    anchorsFound: [],
+    cellsCaptured: 0,
+    cellsSkippedNoDateRef: 0,
+    unresolvedMonthLabel: [],   // blocchi con testo mese non riconosciuto
+    dowMismatches: [],          // lettera riga1 diversa da quella attesa per posizione
+    duplicateKeys: [],          // [{key, entries:[{coord,color,dow}, ...]}]
+    preview: [],
+    fileModified: null,
+    fileCreated: null,
+    usedFallbackDate: false
+  };
+
+  if(typeof XLSX === 'undefined'){
+    throw new Error('Libreria XLSX non caricata (CDN bloccato o nessuna connessione)');
+  }
+  const wb = XLSX.read(buffer, {type:'array', cellStyles:true, raw:false});
+  if(!wb || !Array.isArray(wb.SheetNames) || wb.SheetNames.length === 0){
+    throw new Error('Workbook non valido o vuoto: il file potrebbe essere corrotto o in un formato non supportato');
+  }
+  diag.availableSheets = wb.SheetNames.slice();
+
+  try{
+    if(wb.Props && wb.Props.ModifiedDate){
+      diag.fileModified = new Date(wb.Props.ModifiedDate).toISOString();
+    }
+    if(wb.Props && wb.Props.CreatedDate){
+      diag.fileCreated = new Date(wb.Props.CreatedDate).toISOString();
+    }
+  }catch(e){ /* proprietà malformate: restano null */ }
+  if(!diag.fileModified && !diag.fileCreated){
+    diag.usedFallbackDate = true;
+  }
+
+  // Solo il foglio "attuale": organizzazione corrente/futura. Gli archivi
+  // mensili sono esclusi per scelta esplicita.
+  const targetSheetName = wb.SheetNames.find(n => n.trim().toUpperCase() === 'ATTUALE');
+  if(!targetSheetName){
+    throw new Error('Nessun foglio chiamato "attuale" in questo file. Fogli disponibili: ' + wb.SheetNames.join(', '));
+  }
+  diag.sheetUsed = targetSheetName;
+  const ws = wb.Sheets[targetSheetName];
+  if(!ws || !ws['!ref']){
+    throw new Error('Il foglio "attuale" risulta vuoto');
+  }
+  const range = XLSX.utils.decode_range(ws['!ref']);
+
+  const empUpper = empName.trim().toUpperCase();
+  const empBoundaryRe = new RegExp('(^|\\s)' + empUpper.replace(/[.*+?^${}()|[\]\\]/g,'\\$&') + '(\\s|$)');
+
+  // key -> array di record grezzi trovati (di norma 1; >1 = ambiguità)
+  const bucket = {};
+  // Occorrenze raccolte così come le trova la scansione (riga poi colonna):
+  // NON è l'ordine cronologico dei blocchi. Vengono riordinate per colonna
+  // crescente subito dopo il ciclo, prima di finire in diag.anchorsFound/
+  // diag.preview, così la diagnostica riflette la timeline reale del
+  // cartellone e non l'ordine casuale di scansione del foglio.
+  const rawAnchors = [];
+
+  for(let r = range.s.r; r <= range.e.r; r++){
+    for(let c = range.s.c; c <= range.e.c; c++){
+      const raw = getCellVal(ws, r, c).toUpperCase().trim();
+      if(!raw) continue;
+      const stripped = raw.replace(/^(FC|INT|N\d[ÙU]?|N\d|[0-9]+)\s+/,'').trim();
+      const isMatch = stripped === empUpper || raw === empUpper || empBoundaryRe.test(raw);
+      if(!isMatch) continue;
+
+      const anchorAddr = XLSX.utils.encode_cell({r,c});
+
+      // Testo mese del blocco: riga 3 assoluta, STESSA colonna del nome.
+      const monthLabelRaw = getCellVal(ws, 2, c);
+      const months = parseMonthLabel(monthLabelRaw);
+      if(!months){
+        diag.unresolvedMonthLabel.push({anchor:anchorAddr, monthLabelRaw: monthLabelRaw||'(vuoto)'});
+      }
+
+      const sample = [];
+      for(let off=1; off<=3; off++){
+        const cc = c+off;
+        if(cc>range.e.c) break;
+        sample.push({
+          addr: XLSX.utils.encode_cell({r,c:cc}),
+          riga1: getCellVal(ws,0,cc) || '(vuoto)',
+          riga3: getCellVal(ws,2,cc) || '(vuoto)'
+        });
+      }
+      rawAnchors.push({addr:anchorAddr, row:r, col:c, monthLabel: monthLabelRaw||'(vuoto)', sample});
+
+      let monthIdx = 0;
+      let prevDay = null;
+
+      for(let off=1; off<=CELLS_TO_RIGHT; off++){
+        const cc = c + off;
+        if(cc > range.e.c) break;
+
+        const ref1 = getCellVal(ws, 0, cc).toUpperCase().trim();
+        const ref3raw = getCellVal(ws, 2, cc).trim();
+        const dayNum = parseInt(ref3raw, 10);
+
+        if(isNaN(dayNum) || !months){
+          diag.cellsSkippedNoDateRef++;
+          prevDay = isNaN(dayNum) ? prevDay : dayNum;
+          continue;
+        }
+
+        if(prevDay !== null && dayNum < prevDay){
+          monthIdx = Math.min(monthIdx + 1, months.length - 1);
+        }
+        prevDay = dayNum;
+
+        const month = months[monthIdx];
+        const key = String(month).padStart(2,'0') + '-' + String(dayNum).padStart(2,'0');
+        const expectedDow = DOW_BY_OFFSET[off];
+        const expectedLetter = DOW_LETTER[expectedDow];
+        if(ref1 && ref1 !== expectedLetter){
+          diag.dowMismatches.push(anchorAddr+' pos.'+off+' ('+key+'): atteso "'+expectedLetter+'", trovato "'+ref1+'"');
+        }
+
+        const bg = getCellBg(ws, r, cc);
+        const hexVal = bg.type==='rgb' ? bg.hex : (bg.type==='unresolved' ? 'UNRESOLVED' : 'NONE');
+        const addr = XLSX.utils.encode_cell({r, c:cc});
+
+        // V34: anche il testo della cella (R, V, pp…), per segnalare i cambi
+        // con lo stesso colore (es. R aggiunta/tolta su una cella bianca).
+        const rec = {key, dow:expectedDow, coord:addr, color:hexVal, text:getCellVal(ws, r, cc).toUpperCase()};
+        (bucket[key] = bucket[key] || []).push(rec);
+        diag.cellsCaptured++;
+      }
+    }
+  }
+
+  // Ordine cronologico reale dei blocchi = colonna crescente (i blocchi
+  // settimanali sono affiancati da sinistra/passato a destra/futuro). A
+  // parità di colonna (non dovrebbe capitare per lo stesso dipendente,
+  // ma per sicurezza) si ordina per riga. Da qui in poi anchorsFound e
+  // preview riflettono la timeline del cartellone, non l'ordine con cui
+  // il doppio ciclo r/c li ha incontrati sul foglio.
+  rawAnchors.sort((a,b) => a.col - b.col || a.row - b.row);
+  diag.anchorsFound = rawAnchors.map(a => ({addr:a.addr, row:a.row, col:a.col}));
+  diag.preview = rawAnchors.slice(0,4).map(a => ({anchor:a.addr, monthLabel:a.monthLabel, sample:a.sample}));
+
+  const entries = {};    // key -> record unico
+  const ambiguous = {};  // key -> [record, record, ...]
+  for(const key in bucket){
+    const arr = bucket[key];
+    if(arr.length === 1){
+      entries[key] = arr[0];
+    } else {
+      ambiguous[key] = arr;
+      diag.duplicateKeys.push({key, entries:arr});
+    }
+  }
+
+  return {entries, ambiguous, diag};
+}
+
+// ─── DIFF: 3 casi ─────────────────────────────────────────────────────────────
+// 1) COLORE   : chiave presente e non ambigua in entrambi, colore diverso
+// 2) COORD    : chiave presente e non ambigua in entrambi, stesso colore,
+//               coordinata diversa (utile per capire come si è riorganizzato
+//               il foglio senza che sia cambiato nulla di sostanziale)
+// 1b) TESTO  (V34): stesso colore, testo della cella diverso (es. R aggiunta
+//               o tolta). Solo se ENTRAMBI gli snapshot hanno il testo: gli
+//               import fatti prima della V34 non lo hanno, quindi nessun
+//               confronto (mai un falso cambio).
+// 3) AMBIGUA  : la chiave è duplicata (ambiguous) nel file precedente e/o in
+//               quello attuale — non si può stabilire con certezza se il
+//               colore sia cambiato, va reso visibile e controllato a mano
+// Le chiavi presenti solo in uno dei due snapshot (settimana nuova apparsa
+// o vecchia settimana uscita dal foglio "attuale") non sono un cambiamento.
+function diffSnapshots(prevSnap, currSnap){
+  const changes = [];
+  const prevAllKeys = new Set([...Object.keys(prevSnap.entries), ...Object.keys(prevSnap.ambiguous)]);
+  const currAllKeys = new Set([...Object.keys(currSnap.entries), ...Object.keys(currSnap.ambiguous)]);
+  const common = [...prevAllKeys].filter(k => currAllKeys.has(k));
+
+  for(const key of common){
+    const prevAmb = prevSnap.ambiguous[key];
+    const currAmb = currSnap.ambiguous[key];
+    if(prevAmb || currAmb){
+      const prevList = prevAmb || (prevSnap.entries[key] ? [prevSnap.entries[key]] : []);
+      const currList = currAmb || (currSnap.entries[key] ? [currSnap.entries[key]] : []);
+      changes.push({
+        key, kind:'AMBIGUA',
+        dow: (currList[0]||prevList[0]||{}).dow || '',
+        prevList, currList
+      });
+      continue;
+    }
+    const p = prevSnap.entries[key], n = currSnap.entries[key];
+    if(!p || !n) continue;
+    if(p.color !== n.color){
+      changes.push({key, kind:'COLORE', dow:n.dow, prevCoord:p.coord, prevColor:p.color, currCoord:n.coord, currColor:n.color, prevText:p.text, currText:n.text});
+    } else if(p.text !== undefined && n.text !== undefined && p.text !== n.text){
+      changes.push({key, kind:'TESTO', dow:n.dow, prevCoord:p.coord, prevColor:p.color, currCoord:n.coord, currColor:n.color, prevText:p.text, currText:n.text});
+    } else if(p.coord !== n.coord){
+      changes.push({key, kind:'COORD', dow:n.dow, prevCoord:p.coord, prevColor:p.color, currCoord:n.coord, currColor:n.color});
+    }
+  }
+  changes.sort((a,b)=>a.key.localeCompare(b.key));
+  return changes;
+}
+
+// ─── FS-002 (passo 1) — RUBRICA DIPENDENTI ────────────────────────────────────
+// scanEmployeeDirectory(): funzione COMPLETAMENTE INDIPENDENTE dal motore
+// congelato. Non chiama, non modifica, non importa nulla da
+// parseXlsxByDate(). Individua i cognomi presenti nel foglio "attuale"
+// scansionando le colonne-nome (colonna subito a destra di ogni ancora
+// "MESE" in riga 1), su TUTTE le righe di ciascuna colonna — non un nome
+// noto a priori come fa il parser, ma un'enumerazione strutturale.
+//
+// Filtri applicati (dedotti dal dump reale, non da ipotesi):
+// - celle vuote: ignorate
+// - "FIERE" (intestazione strutturale fissa): esclusa
+// - testo mese ripetuto nella colonna-nome (stessa lista di stringhe già
+//   osservate realmente nel dump: GIU/LUG, LUGLIO, LUG/AGO, AGOSTO,
+//   AGO/SETT, SETTEMBRE, SETT/OTT): escluso. Scelta deliberata: lista
+//   esplicita di valori VERIFICATI, non un'euristica generica sul prefisso
+//   del mese — un'euristica generica (stesso principio di
+//   parseMonthLabel) classificherebbe erroneamente come "mese" anche un
+//   cognome reale che inizia per MAR/MAG/ecc. Vedi nota nei problemi aperti.
+// - legenda turni (4 stringhe osservate realmente nel dump: "Mattino
+//   7-15", "Pom. 15-23", "Barrato 17-01", "Notte 23-07"): esclusa
+// - normalizzazione prefissi (FC/INT/N.../numerici): stessa identica
+//   regex già presente in parseXlsxByDate, DUPLICATA qui, non estratta né
+//   condivisa, per non toccare il parser congelato
+function scanEmployeeDirectory(buffer){
+  const diag = {
+    blocksScanned: 0,
+    mesaAnchors: [],
+    rawCellsScanned: 0,
+    validNames: 0,
+    duplicates: 0,
+    excluded: {header:0, monthLabel:0, shiftLegend:0}
+  };
+
+  if(typeof XLSX === 'undefined'){
+    throw new Error('Libreria XLSX non caricata (CDN bloccato o nessuna connessione)');
+  }
+  const wb = XLSX.read(buffer, {type:'array', cellStyles:false, raw:false});
+  if(!wb || !Array.isArray(wb.SheetNames) || wb.SheetNames.length === 0){
+    throw new Error('Workbook non valido o vuoto');
+  }
+  const targetSheetName = wb.SheetNames.find(n => n.trim().toUpperCase() === 'ATTUALE');
+  if(!targetSheetName){
+    throw new Error('Nessun foglio chiamato "attuale" in questo file. Fogli disponibili: ' + wb.SheetNames.join(', '));
+  }
+  const ws = wb.Sheets[targetSheetName];
+  if(!ws || !ws['!ref']){
+    throw new Error('Il foglio "attuale" risulta vuoto');
+  }
+  const range = XLSX.utils.decode_range(ws['!ref']);
+
+  // Duplicata identica dalla stessa logica già presente in getCellVal()
+  // del parser (non richiamata da qui per restare del tutto indipendenti).
+  function readCell(r, c){
+    const addr = XLSX.utils.encode_cell({r,c});
+    const cell = ws[addr];
+    if(!cell) return '';
+    return cell.v != null ? String(cell.v).trim() : (cell.w ? String(cell.w).trim() : '');
+  }
+
+  // Stessa identica regex di stripping prefissi già presente in
+  // parseXlsxByDate — duplicata qui deliberatamente, non estratta.
+  const STRIP_RE = /^(FC|INT|N\d[ÙU]?|N\d|[0-9]+)\s+/;
+
+  const HEADER_STRINGS = new Set(['FIERE']);
+  const MONTH_LABEL_STRINGS = new Set([
+    'GIU/LUG','LUGLIO','LUG/AGO','AGOSTO','AGO/SETT','SETTEMBRE','SETT/OTT'
+  ]);
+  const SHIFT_LEGEND_STRINGS = new Set([
+    'MATTINO 7-15','POM. 15-23','BARRATO 17-01','NOTTE 23-07'
+  ]);
+
+  // 1. Ancore MESE in riga 1
+  const mesaAnchorsCols = [];
+  for(let c = range.s.c; c <= range.e.c; c++){
+    const v = readCell(0, c).toUpperCase();
+    if(v === 'MESE') mesaAnchorsCols.push(c);
+  }
+  diag.blocksScanned = mesaAnchorsCols.length;
+  diag.mesaAnchors = mesaAnchorsCols.map(c => XLSX.utils.encode_cell({r:0,c}));
+
+  // 2-7. Per ogni ancora, colonna-nome = ancora+1; scansione di tutte le
+  // righe; classificazione; deduplicazione.
+  const bucket = {}; // nome normalizzato -> conteggio occorrenze
+  for(const anchorCol of mesaAnchorsCols){
+    const nameCol = anchorCol + 1;
+    for(let r = range.s.r; r <= range.e.r; r++){
+      const raw = readCell(r, nameCol);
+      if(!raw) continue; // celle vuote: ignorate, non conteggiate
+      diag.rawCellsScanned++;
+
+      const upper = raw.toUpperCase();
+      if(HEADER_STRINGS.has(upper)){ diag.excluded.header++; continue; }
+      if(MONTH_LABEL_STRINGS.has(upper)){ diag.excluded.monthLabel++; continue; }
+      if(SHIFT_LEGEND_STRINGS.has(upper)){ diag.excluded.shiftLegend++; continue; }
+
+      const normalized = STRIP_RE.test(upper) ? upper.replace(STRIP_RE,'').trim() : upper;
+      if(!normalized) continue;
+
+      if(bucket[normalized] !== undefined){
+        diag.duplicates++;
+        bucket[normalized]++;
+      } else {
+        bucket[normalized] = 1;
+      }
+    }
+  }
+
+  const employees = Object.keys(bucket)
+    .sort((a,b)=>a.localeCompare(b))
+    .map(name => ({name, occurrences: bucket[name]}));
+  diag.validNames = employees.length;
+
+  return {employees, diag};
+}
+
+// ─── FS-002 (passo 2) — COLLEGAMENTO UI DELLA RUBRICA ─────────────────────────
+// Logica pura, senza DOM: dato un elenco di {name,occurrences} (tipicamente
+// da scanEmployeeDirectory().employees, ma funziona anche con [] o
+// undefined), restituisce i nomi da mostrare nel select — deduplicati,
+// ordinati alfabeticamente, con CHIARELLO SEMPRE garantito presente anche
+// se la rubrica è vuota o non ancora popolata (comportamento invariato di
+// default, come richiesto).
+function buildEmployeeOptionNames(employees){
+  const names = new Set();
+  if(Array.isArray(employees)){
+    for(const e of employees){
+      if(e && e.name) names.add(e.name);
+    }
+  }
+  names.add('CHIARELLO');
+  return Array.from(names).sort((a,b)=>a.localeCompare(b));
+}
+
+// Scrittura DOM: ripopola il <select id="empSelect"> a partire da un
+// risultato di scanEmployeeDirectory() (o equivalente {employees:[...]}).
+// NON chiamata da nessuna parte del flusso di import in questo step —
+// funzione pronta ma non ancora collegata, come richiesto. Preserva la
+// selezione corrente se il nome scelto è ancora tra le opzioni.
+function populateEmployeeSelect(directoryResult){
+  state.employeeDirectory = directoryResult || {employees: [], diag: null};
+  const select = document.getElementById('empSelect');
+  if(!select) return;
+  const prevValue = select.value;
+  const names = buildEmployeeOptionNames(state.employeeDirectory.employees);
+  select.innerHTML = names.map(n => `<option value="${n}">${n}</option>`).join('');
+  select.value = names.includes(prevValue) ? prevValue : (names.includes('CHIARELLO') ? 'CHIARELLO' : names[0]);
+}
+
+// ─── ORDINAMENTO CRONOLOGICO SNAPSHOT ────────────────────────────────────────
+function effectiveDate(snap){
+  if(snap.fileModified) return {date: snap.fileModified, isFallback:false, source:'proprietà XLSX'};
+  if(snap.fileCreated) return {date: snap.fileCreated, isFallback:false, source:'proprietà XLSX'};
+  if(snap.browserLastModified) return {date: snap.browserLastModified, isFallback:true, source:'data modifica file (sistema)'};
+  return {date: snap.tsImported, isFallback:true, source:'istante di importazione'};
+}
+function sortByEffectiveDate(snaps){
+  return [...snaps].sort((a,b)=>effectiveDate(a).date.localeCompare(effectiveDate(b).date));
+}
+function getOrderAnomaly(empName){
+  const compatible = state.snaps.filter(s=>s.empName===empName);
+  if(compatible.length < 2) return null;
+  const byDate = sortByEffectiveDate(compatible);
+  const byImport = [...compatible].sort((a,b)=>a.tsImported.localeCompare(b.tsImported));
+  const lastByDate = byDate[byDate.length-1];
+  const lastByImport = byImport[byImport.length-1];
+  if(lastByDate.id !== lastByImport.id){
+    return {lastByDate, lastByImport};
+  }
+  return null;
+}
+
+// ─── FILE HANDLERS ────────────────────────────────────────────────────────────
+function triggerXlsx(){ document.getElementById('fileXlsx').click(); }
+function triggerImportJSON(){ document.getElementById('fileJson').click(); }
+
+function getEmpName(){
+  const el = document.getElementById('empSelect');
+  return ((el && el.value) || '').trim().toUpperCase() || 'CHIARELLO';
+}
+
+function handleXlsx(input){
+  const file = input.files[0];
+  if(!file){return;}
+  input.value='';
+  const reader = new FileReader();
+  reader.onload = function(e){
+    try{
+      const buffer = new Uint8Array(e.target.result);
+
+      // FS-002 (passo 3) — aggiorna la rubrica dal file appena importato,
+      // PRIMA di determinare quale dipendente analizzare. scanEmployeeDirectory
+      // e populateEmployeeSelect non vengono riscritte, solo chiamate.
+      // Se la scansione rubrica fallisce, l'import si interrompe qui:
+      // nessuno snapshot viene creato per un cartellone non riconosciuto.
+      const dirResult = scanEmployeeDirectory(buffer);
+      populateEmployeeSelect(dirResult);
+      // Main user (passo 2): la rubrica è cambiata, riverifichiamo solo se
+      // il Main user salvato è ancora presente per aggiornare l'eventuale
+      // avviso — MAI per cambiarlo o cancellarlo (policy esplicita).
+      renderMainUserWidget();
+      // Regola deterministica (dichiarata e approvata prima
+      // dell'implementazione): populateEmployeeSelect mantiene la
+      // selezione corrente se ancora presente nella nuova rubrica,
+      // altrimenti CHIARELLO se disponibile, altrimenti il primo nome in
+      // ordine alfabetico. CHIARELLO qui è solo il fallback provvisorio
+      // già esistente in getEmpName()/buildEmployeeOptionNames — non è
+      // stato introdotto alcun nuovo concetto di "Main user" in questo step.
+
+      const empName = getEmpName(); // letto DOPO il popolamento della rubrica
+      const result = parseXlsxByDate(buffer, empName);
+      result.diag.browserLastModified = file.lastModified ? new Date(file.lastModified).toISOString() : null;
+      if(result.diag.anchorsFound.length === 0){
+        showToast('⚠️ Nome "'+empName+'" non trovato in nessuna cella del file','warn');
+        state.lastDiag = result.diag;
+        renderActiveTab();
+        return;
+      }
+      importSnapshot(result, file.name, empName);
+    }catch(err){
+      showToast('❌ Errore lettura XLSX: '+err.message,'err');
+      console.error(err);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function importSnapshot(result, fileName, empName){
+  const newSnap = {
+    id: Date.now(),
+    tsImported: new Date().toISOString(),
+    empName,
+    fileName,
+    fileModified: result.diag.fileModified,
+    fileCreated: result.diag.fileCreated,
+    browserLastModified: result.diag.browserLastModified,
+    entries: result.entries,
+    ambiguous: result.ambiguous,
+    entryCount: Object.keys(result.entries).length,
+    ambiguousCount: Object.keys(result.ambiguous).length,
+    anchorsCount: result.diag.anchorsFound.length
+  };
+
+  const compatibleBefore = state.snaps.filter(s=>s.empName===empName);
+
+  state.snaps.push(newSnap);
+  if(state.snaps.length > 200) state.snaps.shift();
+  saveSnaps();
+  state.lastDiag = result.diag;
+  state.lastImportEmp = empName;
+
+  const ambigNote = newSnap.ambiguousCount>0 ? ', '+newSnap.ambiguousCount+' data/e ambigua/e' : '';
+  showToast('✅ Importato "'+fileName+'": '+newSnap.anchorsCount+' occorrenza/e di '+empName+', '+newSnap.entryCount+' date catturate'+ambigNote);
+
+  if(compatibleBefore.length > 0){
+    const allSorted = sortByEffectiveDate([...compatibleBefore, newSnap]);
+    const idxNew = allSorted.findIndex(s=>s.id===newSnap.id);
+    const isOutOfOrder = idxNew !== allSorted.length-1;
+    if(isOutOfOrder){
+      const newer = allSorted[allSorted.length-1];
+      showToast('⚠️ Il file importato è datato prima di uno già presente ('+formatDateShort(effectiveDate(newer).date)+'). Confronto comunque eseguito sulla sequenza cronologica corretta.','warn');
+    }
+    const prevSnap = idxNew>0 ? allSorted[idxNew-1] : null;
+    if(prevSnap){
+      const changes = diffSnapshots(prevSnap, newSnap);
+      if(changes.length>0){
+        showToast('🔄 '+changes.length+' data/e con differenze rispetto al file precedente','warn');
+        setTimeout(()=>switchTab('vars'),500);
+      }
+    }
+  }
+
+  renderActiveTab();
+}
+
+// ─── EXPORT / IMPORT JSON ─────────────────────────────────────────────────────
+function exportJSON(){
+  if(state.snaps.length===0){showToast('Nessuno snapshot da esportare','warn');return;}
+  // Generazione del dato: INVARIATA rispetto a prima, stesso identico
+  // contenuto e stesso formato leggibile.
+  const data = JSON.stringify({version:2, format:'datekey', snaps:state.snaps}, null, 2);
+  const filename = 'turni-datekey.json';
+
+  // Percorso primario: Web Share API con un vero File, così su iOS
+  // l'utente ottiene il pannello di condivisione nativo con l'opzione
+  // "Salva in File" — un vero file .json, non una pagina di solo testo.
+  let file = null;
+  try{
+    file = new File([data], filename, {type:'application/json'});
+  }catch(e){
+    file = null; // costruttore File non disponibile: si passa al fallback
+  }
+
+  if(file && typeof navigator.canShare === 'function' && navigator.canShare({files:[file]})){
+    navigator.share({files:[file]})
+      .then(()=>{ showToast('⬇ JSON condiviso'); })
+      .catch(err=>{
+        // Annullamento volontario dell'utente dal pannello nativo: non è
+        // un errore, non si mostra nessun fallback.
+        if(err && err.name === 'AbortError') return;
+        showExportFallback(data);
+      });
+    return;
+  }
+
+  // Web Share API non disponibile o file non condivisibile in questo
+  // ambiente: fallback diretto al pannello copiabile.
+  showExportFallback(data);
+}
+
+// Fallback export: riusa l'infrastruttura modale già esistente
+// (#modal-bg/#modal/#modal-title/#modal-body/#modal-close-btn), stessa
+// identica stringa JSON già generata sopra, nessuna rigenerazione.
+function showExportFallback(jsonText){
+  document.getElementById('modal-close-btn').style.display='';
+  document.getElementById('modal-title').textContent = '⬇ Esporta JSON';
+  document.getElementById('modal-body').innerHTML = `
+    <div style="padding:2px 0 10px;font-size:12px;color:var(--text2);line-height:1.5">
+      Il salvataggio automatico non è disponibile in questo ambiente. Copia il testo qui sotto e salvalo come file <strong>.json</strong> (es. tramite l'app Documenti/Files), poi potrai reimportarlo con "Import JSON".
+    </div>
+    <textarea id="export-json-text" readonly style="width:100%;height:220px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px;font-family:ui-monospace,monospace;font-size:11px;resize:vertical" onclick="this.select()"></textarea>
+    <button class="btn mt8" style="width:100%" onclick="copyExportJson()">📋 Copia JSON</button>
+  `;
+  document.getElementById('export-json-text').value = jsonText;
+  document.getElementById('modal-bg').classList.add('open');
+}
+
+function copyExportJson(){
+  const ta = document.getElementById('export-json-text');
+  if(!ta) return;
+  ta.select();
+  ta.setSelectionRange(0, ta.value.length);
+  let copied = false;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(ta.value).then(()=>{
+      showToast('📋 JSON copiato negli appunti');
+    }).catch(()=>{
+      fallbackCopyExec();
+    });
+    return;
+  }
+  fallbackCopyExec();
+  function fallbackCopyExec(){
+    try{
+      copied = document.execCommand('copy');
+    }catch(e){ copied = false; }
+    showToast(copied ? '📋 JSON copiato negli appunti' : '⚠️ Copia non riuscita: seleziona il testo manualmente');
+  }
+}
+
+function handleImportJSON(input){
+  const file = input.files[0];
+  if(!file){return;}
+  input.value='';
+  const reader = new FileReader();
+  reader.onload = function(e){
+    try{
+      const obj = JSON.parse(e.target.result);
+      if(!obj.snaps || !Array.isArray(obj.snaps)) throw new Error('Struttura non valida');
+      for(const s of obj.snaps){
+        if(!s.id || !s.empName || typeof s.entries !== 'object') throw new Error('Snapshot non valido (formato non compatibile con questa versione)');
+      }
+      state.snaps = obj.snaps;
+      saveSnaps();
+      showToast('⬆ Importati '+obj.snaps.length+' snapshot');
+      renderActiveTab();
+    }catch(err){
+      showToast('❌ JSON non valido: '+err.message,'err');
+    }
+  };
+  reader.readAsText(file);
+}
+
+// ─── DATE UTILS ──────────────────────────────────────────────────────────────
+function formatDateShort(iso){
+  try{
+    return new Date(iso).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});
+  }catch(e){ return iso; }
+}
+// "07-01" -> "01/07"
+function keyToDisplay(key){
+  const parts = String(key).split('-');
+  if(parts.length!==2) return key;
+  return parts[1]+'/'+parts[0];
+}
+
+// ─── RENDER ───────────────────────────────────────────────────────────────────
+function renderActiveTab(){
+  const t = state.activeTab;
+  document.getElementById('view-vars').style.display = t==='vars' ? '' : 'none';
+  document.getElementById('view-snaps').style.display = t==='snaps' ? '' : 'none';
+  document.getElementById('view-colleagues').style.display = t==='colleagues' ? '' : 'none';
+  if(t==='vars') renderVars();
+  else if(t==='snaps') renderSnaps();
+  else if(t==='colleagues') renderColleaguesTab();
+}
+
+function swatchHtml(hex){
+  if(hex === 'NONE') return '<span class="swatch none" title="Nessun colore di riempimento"></span>';
+  if(hex === 'UNRESOLVED') return '<span class="swatch unresolved" title="Colore presente ma non risolvibile (tema/palette)"></span>';
+  if(!hex) return '<span class="swatch none" title="Cella assente"></span>';
+  return '<span class="swatch" style="background:#'+hex+'" title="#'+hex+'"></span>';
+}
+function hexLabel(hex){
+  if(hex === 'NONE') return '— (nessun colore)';
+  if(hex === 'UNRESOLVED') return '?? (non risolvibile)';
+  if(!hex) return '— (assente)';
+  return '#'+hex;
+}
+
+function renderVars(){
+  const empName = getEmpName();
+  const compatible = state.snaps.filter(s=>s.empName===empName);
+
+  let html = '';
+
+  // Banner operativi (qualità import / ordine file): restano in cima,
+  // sopra l'esito principale, invariati nella logica — solo dati già
+  // presenti in state.lastDiag, nessun calcolo nuovo.
+  if(state.lastDiag){
+    const d = state.lastDiag;
+    const total = d.cellsCaptured + d.cellsSkippedNoDateRef;
+    const skipRatio = total>0 ? d.cellsSkippedNoDateRef/total : 0;
+    if(skipRatio > 0.15 || (d.unresolvedMonthLabel && d.unresolvedMonthLabel.length>0)){
+      html += `<div class="banner err">⚠️ Il riconoscimento del mese/giorno non sembra allineato con la struttura reale di questo file: ${d.cellsSkippedNoDateRef} celle scartate su ${total}${d.unresolvedMonthLabel.length?', '+d.unresolvedMonthLabel.length+' blocco/hi con testo mese non riconosciuto':''}. Il confronto qui sotto potrebbe essere incompleto — guarda l'anteprima in Diagnostica.</div>`;
+    }
+    if(d.duplicateKeys && d.duplicateKeys.length>0){
+      html += `<div class="banner ambig">❓ ${d.duplicateKeys.length} data/e ambigua/e rilevate in questo import (stessa data trovata più volte per ${empName}): nessuna scelta automatica, guarda la sezione "Date ambigue" qui sotto e in Diagnostica.</div>`;
+    }
+  }
+
+  const anomaly = getOrderAnomaly(empName);
+  if(anomaly){
+    html += `<div class="banner warn">⚠️ Per <strong>${empName}</strong> hai importato file fuori sequenza: l'ultimo caricato non è il più recente per data del file. Il confronto sotto usa comunque la sequenza cronologica corretta (per data file, non per ordine di import).</div>`;
+  }
+
+  if(compatible.length < 2){
+    if(compatible.length === 1){
+      const s = compatible[0];
+      const ed = effectiveDate(s);
+      html += `<div class="compare-meta">Un solo file importato per <strong>${empName}</strong> (${s.fileName}, ${formatDateShort(ed.date)}, fonte: ${ed.source}). Importa un secondo file per vedere le date cambiate.</div>`;
+    } else {
+      html += `<div class="empty"><div class="empty-icon">📭</div>Nessun file importato per <strong>${empName}</strong>.<br>Importa un file XLS/XLSX per iniziare.</div>`;
+    }
+    if(state.lastDiag) html += `<details class="collapsible"><summary>🔍 Diagnostica parser</summary><div class="details-body">${renderDiag(state.lastDiag)}</div></details>`;
+    document.getElementById('view-vars').innerHTML = html;
+    return;
+  }
+
+  const sorted = sortByEffectiveDate(compatible);
+  const prevSnap = sorted[sorted.length-2];
+  const currSnap = sorted[sorted.length-1];
+  const prevEd = effectiveDate(prevSnap);
+  const currEd = effectiveDate(currSnap);
+  const changes = diffSnapshots(prevSnap, currSnap);
+
+  const esc = s => String(s||'').replace(/'/g,"\\'");
+  const byKind = {COLORE:[], TESTO:[], COORD:[], AMBIGUA:[]};
+  for(const ch of changes) byKind[ch.kind].push(ch);
+  // V34: i cambi di solo testo sono cambi di turno reali → contano insieme al colore.
+  const nColore = byKind.COLORE.length + byKind.TESTO.length;
+  const testoNonConfrontabile = [prevSnap, currSnap].some(sn => Object.values(sn.entries).some(e => e.text === undefined));
+  const nCoord = byKind.COORD.length;
+  const nAmbig = byKind.AMBIGUA.length;
+  // V35: riposo spostato = una "R" compare o sparisce nella cella (anche se
+  // cambia insieme al colore). Solo se entrambi gli import hanno il testo.
+  const haR = t => /(^|[^A-Z])R([^A-Z]|$)/.test(String(t||''));
+  const riposiSpostati = changes.filter(ch => (ch.kind==='COLORE' || ch.kind==='TESTO')
+    && ch.prevText !== undefined && ch.currText !== undefined && haR(ch.prevText) !== haR(ch.currText));
+  const etichettaRiposo = ch => haR(ch.currText)
+    ? `<span class="rip-chip turno">🟦 Turno</span> <span class="rip-arrow">➡️</span> <span class="rip-chip riposo">🅡 RIPOSO</span>`
+    : `<span class="rip-chip riposo">🅡 Riposo</span> <span class="rip-arrow">➡️</span> <span class="rip-chip turno">🟦 TURNO</span>`;
+
+  // ── 1. ESITO PRINCIPALE ──────────────────────────────────────────────
+  // Le date ambigue hanno priorità sull'esito mostrato: un dato ambiguo
+  // rende meno affidabile anche il resto del confronto, quindi va
+  // segnalato come prima cosa anche se ci sono anche cambi colore.
+  if(nAmbig > 0){
+    html += `<div class="hero ambig">❗ Import completato con date ambigue.<span class="hero-sub">Verifica consigliata.</span></div>`;
+  } else if(nColore > 0){
+    html += `<div class="hero warn">⚠️ Sono stati rilevati cambi di turno.</div>`;
+  } else {
+    html += `<div class="hero ok">🟢 Nessun cambio di turno rilevato.</div>`;
+  }
+
+  // V35: subito sotto l'esito, SOLO se ci sono riposi spostati.
+  if(riposiSpostati.length > 0){
+    html += `<div class="riposi-box"><div class="riposi-title">⚠️ Riposi spostati: ${riposiSpostati.length}</div>`;
+    for(const ch of riposiSpostati){
+      html += `<div class="riposi-row"><span class="riposi-date">${keyToDisplay(ch.key)} <span class="dow">${ch.dow}</span></span>${etichettaRiposo(ch)}</div>`;
+    }
+    html += `</div>`;
+  }
+
+  // ── 2. CONTESTO ───────────────────────────────────────────────────────
+  html += `<div class="compare-meta">
+    Confronto per <strong>${empName}</strong><br>
+    Precedente: <strong>${prevSnap.fileName}</strong> — ${formatDateShort(prevEd.date)} <span style="opacity:.7">(fonte: ${prevEd.source})</span><br>
+    Attuale: <strong>${currSnap.fileName}</strong> — ${formatDateShort(currEd.date)} <span style="opacity:.7">(fonte: ${currEd.source})</span>
+  </div>`;
+
+  // ── 3. RIEPILOGO ──────────────────────────────────────────────────────
+  html += `<div class="summary-row">
+    <div class="summary-cell colore"><span class="n">${nColore}</span><span class="lbl">🟢 Cambi turno</span></div>
+    <div class="summary-cell coord"><span class="n">${nCoord}</span><span class="lbl">🟡 Celle spostate</span></div>
+    <div class="summary-cell ambig"><span class="n">${nAmbig}</span><span class="lbl">🔴 Date ambigue</span></div>
+  </div>`;
+
+  // ── 4. MESSAGGIO DESCRITTIVO ──────────────────────────────────────────
+  let descMsg;
+  if(nColore === 0 && nCoord > 0){
+    descMsg = 'Il cartellone è stato riorganizzato ma i tuoi turni sono rimasti invariati.';
+  } else if(nColore === 0 && nCoord === 0){
+    descMsg = 'Nessuna modifica rilevata.';
+  } else {
+    descMsg = 'Sono stati rilevati cambi di turno.';
+  }
+  html += `<div class="desc-msg">${descMsg}</div>`;
+
+  // ── 5. DETTAGLI (comprimibile, aperta di default) ────────────────────
+  let detailsHtml = '';
+  if(changes.length === 0){
+    detailsHtml += `<div class="empty"><div class="empty-icon">✅</div>Nessuna data cambiata tra i due file.</div>`;
+  } else {
+    if(byKind.COLORE.length){
+      detailsHtml += `<div class="section-title">🎨 Colore cambiato <span class="badge colore">${byKind.COLORE.length}</span></div>`;
+      for(const ch of byKind.COLORE){
+        detailsHtml += `<div class="coord-item" onclick="showChangeDetail('COLORE','${esc(ch.key)}','${esc(ch.dow)}','${esc(ch.prevCoord)}','${esc(ch.currCoord)}','${esc(ch.prevColor)}','${esc(ch.currColor)}')">
+          <div class="coord-addr">${keyToDisplay(ch.key)}<span class="dow">${ch.dow}</span></div>
+          <div class="coord-change">
+            ${swatchHtml(ch.prevColor)}<span class="coord-hex">${hexLabel(ch.prevColor)}</span>
+            <span class="coord-arrow">→</span>
+            ${swatchHtml(ch.currColor)}<span class="coord-hex">${hexLabel(ch.currColor)}</span>
+          </div>
+        </div>`;
+      }
+    }
+
+    if(byKind.TESTO.length){
+      const tv = x => x ? '"'+x+'"' : '— (vuota)';
+      detailsHtml += `<div class="section-title">🔤 Testo cambiato (stesso colore) <span class="badge colore">${byKind.TESTO.length}</span></div>`;
+      for(const ch of byKind.TESTO){
+        detailsHtml += `<div class="coord-item">
+          <div class="coord-addr">${keyToDisplay(ch.key)}<span class="dow">${ch.dow}</span></div>
+          <div class="coord-change">
+            ${haR(ch.prevText) !== haR(ch.currText) ? etichettaRiposo(ch) : `${swatchHtml(ch.currColor)}<span class="coord-hex">${tv(ch.prevText)}</span>
+            <span class="coord-arrow">→</span>
+            <span class="coord-hex">${tv(ch.currText)}</span>`}
+          </div>
+        </div>`;
+      }
+    }
+
+    if(byKind.COORD.length){
+      detailsHtml += `<div class="section-title">📍 Coordinata cambiata (stesso colore) <span class="badge coord">${byKind.COORD.length}</span></div>`;
+      for(const ch of byKind.COORD){
+        detailsHtml += `<div class="coord-item coord" onclick="showChangeDetail('COORD','${esc(ch.key)}','${esc(ch.dow)}','${esc(ch.prevCoord)}','${esc(ch.currCoord)}','${esc(ch.prevColor)}','${esc(ch.currColor)}')">
+          <div class="coord-addr">${keyToDisplay(ch.key)}<span class="dow">${ch.dow}</span></div>
+          <div class="coord-change">
+            <span class="coord-hex">${ch.prevCoord}</span>
+            <span class="coord-arrow">→</span>
+            <span class="coord-hex">${ch.currCoord}</span>
+            ${swatchHtml(ch.currColor)}
+          </div>
+        </div>`;
+      }
+    }
+
+    if(byKind.AMBIGUA.length){
+      detailsHtml += `<div class="section-title">❓ Date ambigue <span class="badge ambig">${byKind.AMBIGUA.length}</span></div>`;
+      for(const ch of byKind.AMBIGUA){
+        const prevStr = ch.prevList.map(x=>x.coord+' #'+x.color).join(' · ');
+        const currStr = ch.currList.map(x=>x.coord+' #'+x.color).join(' · ');
+        detailsHtml += `<div class="coord-item ambig" onclick="showAmbiguousDetail('${esc(ch.key)}','${esc(ch.dow)}')">
+          <div class="coord-addr">${keyToDisplay(ch.key)}<span class="dow">${ch.dow}</span></div>
+          <div class="coord-change" style="flex-direction:column;align-items:flex-start;gap:2px">
+            <span class="coord-hex">prima: ${prevStr||'—'}</span>
+            <span class="coord-hex">ora: ${currStr||'—'}</span>
+          </div>
+        </div>`;
+      }
+      // dati per il modal ambiguo (evita di reincodificare tutto in onclick)
+      window.__ambigChanges = byKind.AMBIGUA;
+    }
+  }
+  if(testoNonConfrontabile){
+    html += `<div class="compare-meta" style="font-size:12px">🔤 Testo delle celle (R, V, pp…) non confrontato: uno dei due file è stato importato con una versione precedente alla V34. Reimporta i due file (prima il più vecchio) per includerlo.</div>`;
+  }
+  html += `<details class="collapsible"><summary>📋 Dettagli modifiche</summary><div class="details-body">${detailsHtml}</div></details>`;
+
+  // ── 6. DIAGNOSTICA PARSER (comprimibile, chiusa di default) ──────────
+  if(state.lastDiag) html += `<details class="collapsible"><summary>🔍 Diagnostica parser</summary><div class="details-body">${renderDiag(state.lastDiag)}</div></details>`;
+
+  document.getElementById('view-vars').innerHTML = html;
+}
+
+function renderDiag(d){
+  if(!d) return '';
+  const anchorsList = d.anchorsFound.map(a=>a.addr).slice(0,10).join(', ') || '—';
+  const dupWarn = (d.duplicateKeys && d.duplicateKeys.length)
+    ? '<br><span style="color:var(--ambig)">❓ Date ambigue: '+d.duplicateKeys.slice(0,5).map(x=>x.key+' ('+x.entries.map(e=>e.coord+'/#'+e.color).join(' e ')+')').join(' · ')+'</span>'
+    : '';
+  const dowWarn = (d.dowMismatches && d.dowMismatches.length)
+    ? '<br><span style="color:var(--warn)">⚠️ Giorno settimana atteso per posizione non combacia con riga 1: '+d.dowMismatches.slice(0,5).join(' · ')+'</span>'
+    : '';
+  const monthWarn = (d.unresolvedMonthLabel && d.unresolvedMonthLabel.length)
+    ? '<br><span style="color:var(--err)">⚠️ Testo mese non riconosciuto per: '+d.unresolvedMonthLabel.slice(0,5).map(x=>x.anchor+' ("'+x.monthLabelRaw+'")').join(' · ')+'</span>'
+    : '';
+  let previewHtml = '';
+  if(d.preview && d.preview.length){
+    previewHtml += '<br><br><strong>Anteprima per le prime occorrenze:</strong>';
+    for(const p of d.preview){
+      previewHtml += '<br>Nome in '+p.anchor+' — mese blocco: "'+p.monthLabel+'" — ';
+      previewHtml += p.sample.map(s=>`${s.addr}[riga1="${s.riga1}", riga3="${s.riga3}"]`).join('  ');
+    }
+  }
+  return `<div id="diag">
+    <h4>🔍 Diagnostica ultimo import</h4>
+    Foglio usato: <strong>${d.sheetUsed||'?'}</strong><br>
+    Occorrenze nome trovate: <strong>${d.anchorsFound.length}</strong> (${anchorsList})<br>
+    Date catturate: <strong>${d.cellsCaptured}</strong> &nbsp;|&nbsp;
+    Celle scartate (nessun riferimento leggibile): <strong>${d.cellsSkippedNoDateRef}</strong><br>
+    Date file — proprietà XLSX modifica: <strong>${d.fileModified?formatDateShort(d.fileModified):'non disponibile'}</strong>,
+    creazione: <strong>${d.fileCreated?formatDateShort(d.fileCreated):'non disponibile'}</strong><br>
+    Data file (sistema/browser): <strong>${d.browserLastModified?formatDateShort(d.browserLastModified):'non disponibile'}</strong>
+    ${dupWarn}
+    ${dowWarn}
+    ${monthWarn}
+    ${previewHtml}
+  </div>`;
+}
+
+function renderSnaps(){
+  // FS-002 — storico filtrato per dipendente selezionato, stessa pipeline
+  // già usata in renderVars(): state.snaps NON viene toccato, solo
+  // filtrato per la presentazione. state.snaps resta lo storico globale
+  // di tutti i dipendenti.
+  const empName = getEmpName();
+  const filtered = state.snaps.filter(s => s.empName === empName);
+
+  let html = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+    <span style="font-size:13px;font-weight:700">${filtered.length} import salvati per ${empName}</span>
+    ${state.snaps.length>0?`<button class="btn danger sm" onclick="clearSnaps()">🗑 Svuota tutto</button>`:''}
+  </div>`;
+
+  if(filtered.length===0){
+    html += `<div class="empty"><div class="empty-icon">📦</div>Nessun file importato per <strong>${empName}</strong>.</div>`;
+  } else {
+    const reversed = [...filtered].sort((a,b)=>b.tsImported.localeCompare(a.tsImported));
+    for(const s of reversed){
+      const ed = effectiveDate(s);
+      html += `<div class="snap-item">
+        <div class="snap-title">📁 ${s.empName} — ${s.fileName||'?'}</div>
+        <div class="snap-sub">
+          Importato: ${formatDateShort(s.tsImported)}<br>
+          Data file: ${formatDateShort(ed.date)} <span style="opacity:.7">(fonte: ${ed.source})</span><br>
+          ${s.anchorsCount} occorrenza/e nome · ${s.entryCount} date catturate${s.ambiguousCount?' · '+s.ambiguousCount+' ambigua/e':''}
+        </div>
+        <div class="snap-btns">
+          <button class="btn danger sm" onclick="deleteSnap(${s.id})">🗑 Elimina</button>
+        </div>
+      </div>`;
+    }
+  }
+  document.getElementById('view-snaps').innerHTML = html;
+}
+
+function deleteSnap(id){
+  state.snaps = state.snaps.filter(x=>x.id!==id);
+  saveSnaps();
+  renderActiveTab();
+  showToast('🗑 Snapshot eliminato');
+}
+function clearSnaps(){
+  showConfirmModal('Eliminare tutti gli snapshot di tutti i dipendenti? L\'azione non è reversibile.', function(){
+    state.snaps = [];
+    saveSnaps();
+    renderActiveTab();
+    showToast('🗑 Snapshot eliminati');
+  });
+}
+
+// MODAL dettaglio COLORE / COORD
+function showChangeDetail(kind, key, dow, oldAddr, newAddr, oldHex, newHex){
+  document.getElementById('modal-close-btn').style.display='';
+  document.getElementById('modal-title').textContent = keyToDisplay(key)+' ('+dow+')';
+  const kindLabel = kind==='COLORE' ? '🎨 COLORE CAMBIATO' : '📍 COORDINATA CAMBIATA (stesso colore)';
+  let body = `<div class="modal-sub">${kindLabel}</div>
+    <div class="modal-row"><span>Prima</span><span>${swatchHtml(oldHex)} ${hexLabel(oldHex)}</span></div>
+    <div class="modal-row"><span>Ora</span><span>${swatchHtml(newHex)} ${hexLabel(newHex)}</span></div>
+    <div class="modal-row"><span>Coordinata file precedente</span><strong>${oldAddr}</strong></div>
+    <div class="modal-row"><span>Coordinata file attuale</span><strong>${newAddr}</strong></div>`;
+  document.getElementById('modal-body').innerHTML = body;
+  document.getElementById('modal-bg').classList.add('open');
+}
+
+// MODAL dettaglio AMBIGUA
+function showAmbiguousDetail(key, dow){
+  const ch = (window.__ambigChanges||[]).find(x=>x.key===key);
+  document.getElementById('modal-close-btn').style.display='';
+  document.getElementById('modal-title').textContent = keyToDisplay(key)+' ('+dow+')';
+  let body = `<div class="modal-sub">❓ DATA AMBIGUA — stessa data trovata più volte per questo dipendente in almeno uno dei due file: impossibile stabilire con certezza se il colore sia cambiato. Controllare a mano nel file Excel.</div>`;
+  if(ch){
+    body += `<div class="modal-row" style="border:none;padding-top:10px"><strong>File precedente</strong></div>`;
+    for(const e of ch.prevList){
+      body += `<div class="modal-row"><span>${e.coord}</span><span>${swatchHtml(e.color)} ${hexLabel(e.color)}</span></div>`;
+    }
+    body += `<div class="modal-row" style="border:none;padding-top:10px"><strong>File attuale</strong></div>`;
+    for(const e of ch.currList){
+      body += `<div class="modal-row"><span>${e.coord}</span><span>${swatchHtml(e.color)} ${hexLabel(e.color)}</span></div>`;
+    }
+  }
+  document.getElementById('modal-body').innerHTML = body;
+  document.getElementById('modal-bg').classList.add('open');
+}
+
+function closeModal(){
+  document.getElementById('modal-bg').classList.remove('open');
+  document.getElementById('modal-close-btn').style.display='';
+  pendingConfirm = null;
+}
+
+// CONFERMA (sostituisce window.confirm nativo, bloccato silenziosamente in
+// alcune webview/app mobile su file://)
+let pendingConfirm = null;
+function showConfirmModal(message, callback){
+  pendingConfirm = callback;
+  document.getElementById('modal-close-btn').style.display='none';
+  document.getElementById('modal-title').textContent = 'Conferma';
+  document.getElementById('modal-body').innerHTML = `
+    <div style="padding:6px 0 16px;font-size:14px;line-height:1.5">${message}</div>
+    <div style="display:flex;gap:8px">
+      <button class="btn sec" style="flex:1" onclick="closeModal()">Annulla</button>
+      <button class="btn danger" style="flex:1" onclick="confirmPending()">Conferma</button>
+    </div>`;
+  document.getElementById('modal-bg').classList.add('open');
+}
+function confirmPending(){
+  const cb = pendingConfirm;
+  pendingConfirm = null;
+  document.getElementById('modal-bg').classList.remove('open');
+  document.getElementById('modal-close-btn').style.display='';
+  if(cb) cb();
+}
+
+// TABS
+function switchTab(t){
+  state.activeTab = t;
+  document.querySelectorAll('.tab').forEach(el=>{
+    el.classList.toggle('active', el.dataset.tab===t);
+  });
+  renderActiveTab();
+}
+document.querySelectorAll('.tab').forEach(el=>{
+  el.addEventListener('click', ()=>switchTab(el.dataset.tab));
+});
+
+// TOAST
+function showToast(msg, type=''){
+  const wrap = document.getElementById('toast-wrap');
+  const div = document.createElement('div');
+  div.className = 'toast' + (type?' '+type:'');
+  div.textContent = msg;
+  wrap.appendChild(div);
+  requestAnimationFrame(()=>{
+    requestAnimationFrame(()=>div.classList.add('show'));
+  });
+  setTimeout(()=>{
+    div.classList.remove('show');
+    setTimeout(()=>div.remove(),400);
+  },3800);
+}
+
+// ─── INIT ────────────────────────────────────────────────────────────────────
+loadSnaps();
+loadAuditSnaps();
+renderActiveTab();
+renderMainUserWidget();
+document.getElementById('empSelect').addEventListener('change', ()=>{
+  renderActiveTab();
+});
+</script>
+</body>
+</html>
